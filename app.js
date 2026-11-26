@@ -1301,6 +1301,20 @@
     if (r.name === "record" && r.id && r.extra) return viewRecord(r.id, r.extra);
     if (r.name === "institution" && r.id) return viewInstitution(r.id, r.params);
     if (r.name === "institutions") return viewInstitutions();
+    if (r.name === "admin") {
+      setActive("admin");
+      setCrumb("<b>机构档案</b>");
+      view.innerHTML = '<div class="skeleton">正在加载机构档案…</div>';
+      const signal = routeController.signal;
+      const institution = r.id === "institutions" ? r.extra : r.id;
+      return ensureAdminLoaded().then(() => {
+        if (!signal.aborted) window.ZGCLAB_ADMIN(institution || "list", r.params, signal);
+      }).catch(() => {
+        if (signal.aborted) return;
+        view.innerHTML = '<div class="empty">机构档案加载失败。<br><button class="btn" type="button">重试</button></div>';
+        view.querySelector("button").addEventListener("click", route);
+      });
+    }
     if (r.name === "explore") return viewExplore(r.params);
     if (r.name === "about") return viewAbout();
     if (r.name === "systems") {
@@ -1317,6 +1331,28 @@
       });
     }
     return viewOverview();
+  }
+
+  /* ---------- 机构档案：按需加载 admin/admin.css 与 admin/admin.js ---------- */
+  let adminLoading = null;
+  function ensureAdminLoaded() {
+    if (window.ZGCLAB_ADMIN) return Promise.resolve();
+    if (adminLoading) return adminLoading;
+    // The protected shell decrypts its styles before mounting the application.
+    if (!window.ZGCLAB_LOADER && !document.querySelector('link[data-admin-css]')) {
+      const l = document.createElement("link");
+      l.rel = "stylesheet";
+      l.href = "admin/admin.css?v=20261126b";
+      l.dataset.adminCss = "1";
+      document.head.appendChild(l);
+    }
+    adminLoading = loadAsset("admin/admin.js").then(() => {
+      if (!window.ZGCLAB_ADMIN) throw new Error("机构档案初始化失败");
+    }).catch((error) => {
+      adminLoading = null;
+      throw error;
+    });
+    return adminLoading;
   }
 
   /* ---------- 系统页依赖：按需加载 echarts 与 systems.js ---------- */

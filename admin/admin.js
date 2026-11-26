@@ -1,0 +1,1222 @@
+/* 机构档案 · 前端模块（M2.P1 列表 + M2.P2 15 个标签详情）
+ * 纯静态、无外部依赖；路由入口：window.ZGCLAB_ADMIN(route, params)
+ * route = "list" → 机构列表；route = "<kt_id>" → 机构详情
+ * 演示态数据写入 localStorage（key: zgclab.admin.v1）
+ */
+(function () {
+  "use strict";
+  if (window.ZGCLAB_ADMIN) return;
+
+  var STORAGE_KEY = "zgclab.admin.v1";
+  var PAGE_SIZE = 20;
+  var WATERMARK_USER = "admin";
+  var WATERMARK_IP = "127.0.0.1";
+
+  function f(key, label, type, opts) {
+    var field = { key: key, label: label, type: type || "text" };
+    if (opts) {
+      for (var k in opts) {
+        if (Object.prototype.hasOwnProperty.call(opts, k)) field[k] = opts[k];
+      }
+    }
+    return field;
+  }
+
+  /* 每张表底部公共字段：来源链接 + 置信度 */
+  var COMMON_FIELDS = {
+    confidence: { key: "confidence", label: "置信度", type: "select", options: ["高", "中", "低"], width: 90, common: true },
+    source_url: { key: "source_url", label: "来源链接", type: "url", width: 220, common: true }
+  };
+
+  /* 15 个标签，顺序固定 T01 → T15；columns 严格按设计文档 5.3 */
+  var TABS = [
+    {
+      code: "T01", label: "基本信息", globalName: "ZGCLAB_INST_T01", file: "T01_basic.js",
+      fields: [
+        f("kt_org_name", "机构中文名", "text", { required: true, width: 180 }),
+        f("kt_org_name_en", "英文名", "text", { width: 220 }),
+        f("kt_org_short_name", "简称", "text", { width: 120 }),
+        f("kt_type", "类型", "text", { width: 100 }),
+        f("kt_country", "国家", "text", { width: 90 }),
+        f("kt_station", "驻地", "text", { width: 110 }),
+        f("kt_website", "官网", "url", { width: 200 }),
+        f("kt_profile", "简介", "textarea", { width: 300, rows: 3 }),
+        f("details_tags", "标签", "tags", { width: 180 })
+      ],
+      columns: ["kt_org_name", "kt_org_name_en", "kt_org_short_name", "kt_type", "kt_country", "kt_station", "kt_website", "kt_profile", "details_tags"]
+    },
+    {
+      code: "T02", label: "职能风险", globalName: "ZGCLAB_INST_T02", file: "T02_function_risk.js",
+      fields: [
+        f("risk_point", "风险点", "text", { required: true, width: 180 }),
+        f("risk_desc", "风险描述", "textarea", { width: 320, rows: 3 }),
+        f("risk_level", "风险等级", "select", { required: true, options: ["高", "中", "低"], width: 100 }),
+        f("discover_time", "发现时间", "date", { width: 120 })
+      ],
+      columns: ["risk_point", "risk_desc", "risk_level", "discover_time", "confidence"]
+    },
+    {
+      code: "T03", label: "关联风险", globalName: "ZGCLAB_INST_T03", file: "T03_relation_risk.js",
+      fields: [
+        f("risk_point", "风险点", "text", { required: true, width: 180 }),
+        f("relationship", "关联关系", "text", { width: 140 }),
+        f("risk_desc", "风险描述", "textarea", { width: 320, rows: 3 }),
+        f("risk_level", "风险等级", "select", { required: true, options: ["高", "中", "低"], width: 100 }),
+        f("discover_time", "发现时间", "date", { width: 120 })
+      ],
+      columns: ["risk_point", "relationship", "risk_desc", "risk_level", "discover_time", "confidence"]
+    },
+    {
+      code: "T04", label: "持有数据风险", globalName: "ZGCLAB_INST_T04", file: "T04_held_data_risk.js",
+      fields: [
+        f("risk_point", "风险点", "text", { required: true, width: 180 }),
+        f("risk_desc", "风险描述", "textarea", { width: 320, rows: 3 }),
+        f("risk_level", "风险等级", "select", { required: true, options: ["高", "中", "低"], width: 100 }),
+        f("discover_time", "发现时间", "date", { width: 120 })
+      ],
+      columns: ["risk_point", "risk_desc", "risk_level", "discover_time", "confidence"]
+    },
+    {
+      code: "T05", label: "涉华活动风险", globalName: "ZGCLAB_INST_T05", file: "T05_china_activity_risk.js",
+      fields: [
+        f("risk_point", "风险点", "text", { required: true, width: 180 }),
+        f("risk_desc", "风险描述", "textarea", { width: 320, rows: 3 }),
+        f("risk_level", "风险等级", "select", { required: true, options: ["高", "中", "低"], width: 100 }),
+        f("discover_time", "发现时间", "date", { width: 120 })
+      ],
+      columns: ["risk_point", "risk_desc", "risk_level", "discover_time", "confidence"]
+    },
+    {
+      code: "T06", label: "组织机构", globalName: "ZGCLAB_INST_T06", file: "T06_dept.js",
+      fields: [
+        f("dept_name", "部门名称", "text", { required: true, width: 180 }),
+        f("dept_manager", "部门负责人", "text", { width: 140 }),
+        f("dept_function", "部门职能", "textarea", { width: 300, rows: 3 }),
+        f("tag", "标签", "tags", { width: 200 })
+      ],
+      columns: ["dept_name", "dept_manager", "dept_function", "tag"]
+    },
+    {
+      code: "T07", label: "人员情况", globalName: "ZGCLAB_INST_T07", file: "T07_staff.js",
+      fields: [
+        f("person_name", "人员名称", "text", { required: true, width: 140 }),
+        f("position", "职位", "text", { required: true, width: 160 }),
+        f("career_exp", "从业经历", "textarea", { width: 320, rows: 3 })
+      ],
+      columns: ["person_name", "position", "career_exp"]
+    },
+    {
+      code: "T08", label: "招聘情况", globalName: "ZGCLAB_INST_T08", file: "T08_recruit.js",
+      fields: [
+        f("job_position", "招聘岗位", "text", { required: true, width: 180 }),
+        f("job_content", "工作内容", "textarea", { width: 280, rows: 3 }),
+        f("job_requirement", "任职要求", "textarea", { width: 280, rows: 3 }),
+        f("location", "地点", "text", { width: 120 }),
+        f("publish_date", "发布时间", "date", { width: 120 })
+      ],
+      columns: ["job_position", "job_content", "job_requirement", "location", "publish_date", "source_url"]
+    },
+    {
+      code: "T09", label: "网络资产", globalName: "ZGCLAB_INST_T09", file: "T09_network_asset.js",
+      fields: [
+        f("asset_type", "资产类型", "text", { width: 120 }),
+        f("asset_desc", "资产说明", "textarea", { width: 240, rows: 3 }),
+        f("network_assets", "网络资产内容", "text", { width: 220 }),
+        f("observed_date", "监测时间", "datetime", { width: 150 })
+      ],
+      columns: ["asset_type", "asset_desc", "network_assets", "source_url", "observed_date"]
+    },
+    {
+      code: "T10", label: "股东情况", globalName: "ZGCLAB_INST_T10", file: "T10_shareholder.js", sourceLabel: "信息来源",
+      fields: [
+        f("shareholder_name", "股东名称", "text", { width: 180 }),
+        f("institution_nature", "性质", "text", { width: 100 }),
+        f("business_description", "业务描述", "textarea", { width: 260, rows: 3 }),
+        f("investment_preference", "投资偏好", "textarea", { width: 220, rows: 3 }),
+        f("other_summary", "其他摘要", "textarea", { width: 220, rows: 3 }),
+        f("shareholding", "持股情况", "text", { width: 140 }),
+        f("investment_time", "投资时间", "text", { width: 120 }),
+        f("tags", "标签", "tags", { width: 180 })
+      ],
+      columns: ["shareholder_name", "institution_nature", "business_description", "investment_preference", "other_summary", "shareholding", "investment_time", "tags", "source_url"]
+    },
+    {
+      code: "T11", label: "资助来源", globalName: "ZGCLAB_INST_T11", file: "T11_funder.js", sourceLabel: "信息来源",
+      fields: [
+        f("funder_name", "资助名称", "text", { width: 180 }),
+        f("institution_nature", "性质", "text", { width: 100 }),
+        f("business_description", "业务描述", "textarea", { width: 260, rows: 3 }),
+        f("activity_preference", "活动偏好领域", "text", { width: 200 }),
+        f("other_summary", "其他摘要", "textarea", { width: 220, rows: 3 }),
+        f("funding_time", "资助时间", "text", { width: 120 }),
+        f("funder_amount", "资助金额", "text", { width: 120 }),
+        f("tags", "标签", "tags", { width: 180 })
+      ],
+      columns: ["funder_name", "institution_nature", "business_description", "activity_preference", "other_summary", "funding_time", "funder_amount", "tags", "source_url"]
+    },
+    {
+      code: "T12", label: "持股下属机构", globalName: "ZGCLAB_INST_T12", file: "T12_controlled_entity.js",
+      fields: [
+        f("entity_name", "机构名称", "text", { width: 180 }),
+        f("shareholding_ratio", "持股比例", "text", { width: 100 }),
+        f("business_description", "业务描述", "textarea", { width: 260, rows: 3 }),
+        f("investment_time", "投资时间", "text", { width: 120 })
+      ],
+      columns: ["entity_name", "shareholding_ratio", "business_description", "investment_time", "confidence", "source_url"]
+    },
+    {
+      code: "T13", label: "客体管理基金", globalName: "ZGCLAB_INST_T13", file: "T13_fund.js", sourceLabel: "信息来源",
+      fields: [
+        f("fund_name", "基金名称", "text", { width: 180 }),
+        f("funding_source", "资金来源", "text", { width: 160 }),
+        f("investment_approver", "主管部门", "text", { width: 160 }),
+        f("investment_preference", "投资倾向", "textarea", { width: 220, rows: 3 }),
+        f("portfolio_organizations", "投资过的机构", "textarea", { width: 220, rows: 3 })
+      ],
+      columns: ["fund_name", "funding_source", "investment_approver", "investment_preference", "portfolio_organizations", "source_url", "confidence"]
+    },
+    {
+      code: "T14", label: "项目合作", globalName: "ZGCLAB_INST_T14", file: "T14_cooperation.js",
+      fields: [
+        f("party_a", "甲方", "text", { width: 160 }),
+        f("party_b", "乙方", "text", { width: 160 }),
+        f("cooperation_status", "合作情况", "textarea", { width: 240, rows: 3 }),
+        f("tags", "标签", "tags", { width: 160 }),
+        f("time_period", "合作周期", "text", { width: 140 })
+      ],
+      columns: ["party_a", "party_b", "cooperation_status", "tags", "time_period", "confidence", "source_url"]
+    },
+    {
+      code: "T15", label: "会议活动", globalName: "ZGCLAB_INST_T15", file: "T15_conference.js",
+      fields: [
+        f("conference_name", "会议名称", "text", { required: true, width: 200 }),
+        f("conference_type", "会议类型", "text", { width: 120 }),
+        f("organization_roles", "机构角色", "text", { width: 120 }),
+        f("topic", "会议主题", "textarea", { width: 220, rows: 3 }),
+        f("start_date", "开始日期", "date", { width: 120 }),
+        f("location", "举办地点", "text", { width: 140 }),
+        f("participants", "参会人员", "text", { width: 180 })
+      ],
+      columns: ["conference_name", "conference_type", "organization_roles", "topic", "start_date", "location", "participants", "source_url"]
+    }
+  ];
+
+  var TAB_BY_CODE = {};
+  TABS.forEach(function (def) { TAB_BY_CODE[def.code] = def; });
+
+  /* ---------- 模块状态 ---------- */
+  var store = { version: 1, tables: {}, tasks: [] };
+  var memoryStore = null;
+  var storageAvailable = true;
+  var dataReady = false;
+  var dataPromise = null;
+  var pendingWarning = "";
+  var renderToken = 0;
+  var currentView = "list";
+  var currentKtId = null;
+  var activeTab = "T01";
+  var tabPages = {};
+  var listQuery = "";
+  var listPage = 1;
+  var activeModalClose = null;
+  var wmTimer = null;
+  var toastTimer = null;
+  var idCounter = 0;
+
+  store = loadStore();
+
+  /* ---------- 基础工具 ---------- */
+  function esc(value) {
+    return String(value == null ? "" : value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function pad2(n) { return n < 10 ? "0" + n : String(n); }
+
+  function formatNow() {
+    var d = new Date();
+    return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()) + " " +
+      pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds());
+  }
+
+  function newId() {
+    idCounter += 1;
+    return "L" + Date.now().toString(36) + idCounter.toString(36) + Math.random().toString(36).slice(2, 5);
+  }
+
+  function ktIdValue() {
+    var n = Number(currentKtId);
+    return isNaN(n) ? currentKtId : n;
+  }
+
+  function displayValue(value) {
+    if (value == null) return "";
+    if (Array.isArray(value)) value = value.join("；");
+    var text = String(value);
+    if (!text.trim()) return "";
+    return text.replace(/T(?=\d{2}:\d{2})/, " ");
+  }
+
+  /* 时间戳统一格式：列表显示到分钟，详情显示到秒 */
+  function formatStamp(value, withSeconds) {
+    if (value == null) return "";
+    var text = String(value).trim();
+    if (!text) return "";
+    var m = text.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?/);
+    if (!m) return text;
+    return m[1] + "-" + m[2] + "-" + m[3] + " " + m[4] + ":" + m[5] +
+      (withSeconds && m[6] ? ":" + m[6] : "");
+  }
+
+  function joinArray(value) {
+    if (Array.isArray(value)) return value.join("；");
+    return value == null ? "" : String(value);
+  }
+
+  function cellHtml(value, field) {
+    var text = displayValue(value);
+    if (!text) return '<span class="zga-cell zga-muted" title="—">—</span>';
+    if (field && field.type === "url") {
+      var links = (Array.isArray(value) ? value : [value]).map(function (item) {
+        var raw = String(item || "").trim();
+        var href = validLink(raw);
+        return href ? '<a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' + esc(raw) + '</a>' : esc(raw);
+      });
+      return '<span class="zga-cell" title="' + esc(text) + '">' + links.join("；") + '</span>';
+    }
+    return '<span class="zga-cell" title="' + esc(text) + '">' + esc(text) + '</span>';
+  }
+
+  function coverageText(inst) {
+    if (!inst || inst.coverage == null) return "";
+    var c = inst.coverage;
+    var total = inst.coverage_total != null ? inst.coverage_total : 15;
+    if (typeof c === "number") return c + "/" + total;
+    if (Array.isArray(c)) return c.length + "/" + total;
+    if (typeof c === "object") {
+      return Object.keys(c).filter(function (k) { return c[k]; }).length + "/" + total;
+    }
+    return String(c);
+  }
+
+  function paginate(items, page) {
+    var total = items.length;
+    var pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    var p = parseInt(page, 10);
+    if (isNaN(p) || p < 1) p = 1;
+    if (p > pages) p = pages;
+    return {
+      items: items.slice((p - 1) * PAGE_SIZE, p * PAGE_SIZE),
+      page: p,
+      pages: pages,
+      total: total
+    };
+  }
+
+  function pageItems(page, pages) {
+    if (pages <= 7) {
+      var all = [];
+      for (var i = 1; i <= pages; i++) all.push(i);
+      return all;
+    }
+    var nums = [1, pages];
+    for (var p = Math.max(2, page - 1); p <= Math.min(pages - 1, page + 1); p++) nums.push(p);
+    nums = nums.filter(function (n, i) { return nums.indexOf(n) === i; }).sort(function (a, b) { return a - b; });
+    var out = [];
+    nums.forEach(function (n, i) {
+      if (i > 0 && n - nums[i - 1] > 1) out.push("...");
+      out.push(n);
+    });
+    return out;
+  }
+
+  function pagerButtons(page, pages, target) {
+    var out = [];
+    out.push('<button type="button" class="zga-page-btn" data-act="page" data-target="' + target + '" data-page="' + (page - 1) + '"' + (page <= 1 ? " disabled" : "") + '>上一页</button>');
+    pageItems(page, pages).forEach(function (p) {
+      if (p === "...") {
+        out.push('<span class="zga-page-ellipsis">…</span>');
+      } else {
+        out.push('<button type="button" class="zga-page-btn' + (p === page ? " is-active" : "") + '" data-act="page" data-target="' + target + '" data-page="' + p + '">' + p + '</button>');
+      }
+    });
+    out.push('<button type="button" class="zga-page-btn" data-act="page" data-target="' + target + '" data-page="' + (page + 1) + '"' + (page >= pages ? " disabled" : "") + '>下一页</button>');
+    return out.join("");
+  }
+
+  function buildPager(pageData, target) {
+    return '<div class="zga-pager">' +
+      '<span class="zga-pager-total">共 ' + pageData.total + ' 条</span>' +
+      '<div class="zga-pager-controls">' + pagerButtons(pageData.page, pageData.pages, target) + '</div>' +
+      '<span class="zga-page-size">' + PAGE_SIZE + ' 条/页</span>' +
+      '</div>';
+  }
+
+  /* ---------- localStorage ---------- */
+  function loadStore() {
+    var fallback = { version: 1, tables: {}, tasks: [] };
+    try {
+      var raw = window.localStorage.getItem(STORAGE_KEY);
+      if (!raw) return fallback;
+      var parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object" || parsed.version !== 1) return fallback;
+      return {
+        version: 1,
+        tables: parsed.tables && typeof parsed.tables === "object" ? parsed.tables : {},
+        tasks: Array.isArray(parsed.tasks) ? parsed.tasks : []
+      };
+    } catch (e) {
+      storageAvailable = false;
+      if (!memoryStore) memoryStore = fallback;
+      return memoryStore;
+    }
+  }
+
+  function saveStore() {
+    var payload;
+    try {
+      payload = JSON.stringify(store);
+    } catch (e) {
+      return false;
+    }
+    try {
+      window.localStorage.setItem(STORAGE_KEY, payload);
+      storageAvailable = true;
+      return true;
+    } catch (e) {
+      try { memoryStore = JSON.parse(payload); } catch (ignore) { memoryStore = store; }
+      storageAvailable = false;
+      return false;
+    }
+  }
+
+  function storageToast(message) {
+    if (!storageAvailable) return message + "（本地存储不可用，仅本次会话有效）";
+    return message + "（演示数据，已写入本地）";
+  }
+
+  /* ---------- 数据读取 ---------- */
+  function allInstitutions() {
+    return Array.isArray(window.ZGCLAB_INSTITUTIONS) ? window.ZGCLAB_INSTITUTIONS.slice() : [];
+  }
+
+  function getInstitution(ktId) {
+    var key = String(ktId);
+    var list = allInstitutions();
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && String(list[i].kt_id) === key) return list[i];
+    }
+    return null;
+  }
+
+  function getRows(ktId, code) {
+    var def = TAB_BY_CODE[code];
+    if (!def) return [];
+    var key = String(ktId);
+    if (store.tables[key] && Array.isArray(store.tables[key][code])) {
+      return store.tables[key][code];
+    }
+    var source = window[def.globalName];
+    if (!Array.isArray(source)) return [];
+    return source.filter(function (row) {
+      return row && String(row.kt_id) === key;
+    }).map(function (row) {
+      return Object.assign({}, row);
+    });
+  }
+
+  function rowsWithKeys(rows) {
+    return rows.map(function (row, i) {
+      var key = row && row.id != null ? String(row.id) : "i" + i;
+      return { row: row || {}, key: key };
+    });
+  }
+
+  function findRowIndex(code, key) {
+    var rows = getRows(currentKtId, code);
+    var entries = rowsWithKeys(rows);
+    for (var i = 0; i < entries.length; i++) {
+      if (entries[i].key === String(key)) return i;
+    }
+    return -1;
+  }
+
+  function findEntry(code, key) {
+    var rows = getRows(currentKtId, code);
+    var entries = rowsWithKeys(rows);
+    for (var i = 0; i < entries.length; i++) {
+      if (entries[i].key === String(key)) return entries[i];
+    }
+    return null;
+  }
+
+  function persistRows(ktId, code, rows) {
+    rows.forEach(function (row) {
+      if (!row || typeof row !== "object") return;
+      if (row.id == null || row.id === "") row.id = newId();
+      if (row.__rid) delete row.__rid;
+    });
+    var key = String(ktId);
+    if (!store.tables[key]) store.tables[key] = {};
+    store.tables[key][code] = rows;
+    saveStore();
+  }
+
+  function filteredInstitutions() {
+    var q = listQuery.trim().toLowerCase();
+    var list = allInstitutions();
+    if (!q) return list;
+    return list.filter(function (inst) {
+      return String(inst.name || "").toLowerCase().indexOf(q) !== -1 ||
+        String(inst.name_en || "").toLowerCase().indexOf(q) !== -1 ||
+        String(inst.kt_id || "").indexOf(q) !== -1;
+    });
+  }
+
+  /* ---------- 按需加载 data/institutions/*.js ---------- */
+  function loadScript(src) {
+    if (window.ZGCLAB_LOADER) return window.ZGCLAB_LOADER(src);
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement("script");
+      s.src = src;
+      s.async = false;
+      s.onload = function () { resolve(); };
+      s.onerror = function () { reject(new Error("资源加载失败：" + src)); };
+      document.head.appendChild(s);
+    });
+  }
+
+  function ensureData() {
+    if (dataReady) return Promise.resolve();
+    if (dataPromise) return dataPromise;
+    var failed = [];
+    var chain = Promise.resolve();
+    if (!Array.isArray(window.ZGCLAB_INSTITUTIONS)) {
+      chain = chain.then(function () { return loadScript("data/institutions/index.js"); });
+    }
+    TABS.forEach(function (def) {
+      chain = chain.then(function () {
+        if (window[def.globalName]) return null;
+        return loadScript("data/institutions/" + def.file).then(function () {
+          if (!window[def.globalName]) failed.push(def.code);
+        }).catch(function () {
+          failed.push(def.code);
+        });
+      });
+    });
+    dataPromise = chain.then(function () {
+      if (!Array.isArray(window.ZGCLAB_INSTITUTIONS)) {
+        throw new Error("机构列表数据加载失败：data/institutions/index.js");
+      }
+      dataReady = true;
+      if (failed.length) {
+        pendingWarning = "部分子表数据加载失败：" + failed.join("、") + "（按空表显示）";
+      }
+      return { failed: failed };
+    }).catch(function (err) {
+      dataPromise = null;
+      throw err;
+    });
+    return dataPromise;
+  }
+
+  /* ---------- 水印 ---------- */
+  function watermarkText() {
+    return "演示水印 · 账号名称: " + WATERMARK_USER + "  当前IP地址: " + WATERMARK_IP + "  当前时间: " + formatNow();
+  }
+
+  function watermarkHtml() {
+    var text = watermarkText();
+    var spans = [];
+    for (var i = 0; i < 60; i++) {
+      spans.push('<span class="zga-wm-text">' + esc(text) + '</span>');
+    }
+    return '<div class="zga-watermark" aria-hidden="true"><div class="zga-wm-inner">' + spans.join("") + '</div></div>';
+  }
+
+  function startWatermark(root) {
+    if (wmTimer) {
+      clearInterval(wmTimer);
+      wmTimer = null;
+    }
+    wmTimer = setInterval(function () {
+      if (!root || !root.isConnected) {
+        clearInterval(wmTimer);
+        wmTimer = null;
+        return;
+      }
+      var text = watermarkText();
+      var nodes = root.querySelectorAll(".zga-wm-text");
+      for (var i = 0; i < nodes.length; i++) nodes[i].textContent = text;
+    }, 30000);
+  }
+
+  /* ---------- 视图容器 ---------- */
+  function mount(inner) {
+    var view = document.getElementById("view");
+    if (!view) return null;
+    var app = document.createElement("div");
+    app.className = "admin-app";
+    app.innerHTML = inner + watermarkHtml() +
+      '<div id="zga-modal-host" class="zga-modal-host" hidden></div>' +
+      '<div class="zga-toast-host"></div>';
+    view.innerHTML = "";
+    view.appendChild(app);
+    bindApp(app);
+    startWatermark(app);
+    return app;
+  }
+
+  function showToast(message) {
+    var host = document.querySelector(".admin-app .zga-toast-host");
+    if (!host) return;
+    host.innerHTML = '<div class="zga-toast">' + esc(message) + '</div>';
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () {
+      if (host && host.isConnected) host.innerHTML = "";
+    }, 2800);
+  }
+
+  /* ---------- 列表页 ---------- */
+  function buildListResults() {
+    var all = filteredInstitutions();
+    var pageData = paginate(all, listPage);
+    listPage = pageData.page;
+    var widths = [56, 110, 280, 110, 90, 110, 140, 100];
+    var heads = ["序号", "机构编号", "机构名称", "类型", "国家", "子表覆盖", "最近更新", "操作"];
+    var minWidth = widths.reduce(function (a, b) { return a + b; }, 0);
+    var cols = widths.map(function (w) { return '<col style="width:' + w + 'px">'; }).join("");
+    var body = "";
+    if (!all.length) {
+      body = '<tr><td colspan="8" class="zga-empty">' + (listQuery.trim() ? "未找到匹配的机构" : "暂无机构数据") + '</td></tr>';
+    } else {
+      pageData.items.forEach(function (inst, idx) {
+        var seq = (pageData.page - 1) * PAGE_SIZE + idx + 1;
+        var kt = inst.kt_id != null ? inst.kt_id : "";
+        var name = inst.name != null ? inst.name : "";
+        var link = "#/admin/" + encodeURIComponent(String(kt));
+        body += '<tr>' +
+          '<td class="zga-seq">' + seq + '</td>' +
+          '<td>' + cellHtml(kt) + '</td>' +
+          '<td>' + cellHtml(name) + '</td>' +
+          '<td>' + cellHtml(inst.type) + '</td>' +
+          '<td>' + cellHtml(inst.country) + '</td>' +
+          '<td>' + cellHtml(coverageText(inst)) + '</td>' +
+          '<td>' + cellHtml(formatStamp(inst.updated_at || inst.updated, false)) + '</td>' +
+          '<td class="zga-ops"><a class="zga-link-btn" href="' + esc(link) + '">查看</a></td>' +
+          '</tr>';
+      });
+    }
+    return '<div class="zga-table-wrap"><table class="zga-table zga-table-list" style="min-width:' + minWidth + 'px">' +
+      '<colgroup>' + cols + '</colgroup>' +
+      '<thead><tr>' + heads.map(function (h) { return '<th>' + h + '</th>'; }).join("") + '</tr></thead>' +
+      '<tbody>' + body + '</tbody></table></div>' + buildPager(pageData, "list");
+  }
+
+  function buildListHtml() {
+    var total = allInstitutions().length;
+    return '<div class="zga-page">' +
+      '<div class="zga-page-head"><div><h1>机构档案</h1><p>' + total + ' 家重点机构 · 15 类子表 · 静态演示数据</p></div></div>' +
+      '<section class="zga-card">' +
+        '<div class="zga-list-toolbar">' +
+          '<form class="zga-search" data-form="search" role="search">' +
+            '<input id="zga-search-input" name="q" type="search" autocomplete="off" placeholder="按机构名称或机构编号筛选" value="' + esc(listQuery) + '">' +
+            '<button type="submit" class="zga-btn zga-btn-primary zga-btn-sm">查询</button>' +
+            '<button type="button" class="zga-btn zga-btn-sm" data-act="reset-search">重置</button>' +
+          '</form>' +
+          '<div class="zga-list-meta">共 <b>' + total + '</b> 家机构</div>' +
+        '</div>' +
+        '<div id="zga-list-results">' + buildListResults() + '</div>' +
+      '</section>' +
+      '</div>';
+  }
+
+  function renderListView() {
+    updateShellCrumb();
+    mount(buildListHtml());
+  }
+
+  function refreshListResults(root) {
+    var box = root.querySelector("#zga-list-results");
+    if (box) box.innerHTML = buildListResults();
+  }
+
+  /* ---------- 详情页 ---------- */
+  function resolveField(def, key) {
+    for (var i = 0; i < def.fields.length; i++) {
+      if (def.fields[i].key === key) return def.fields[i];
+    }
+    if (COMMON_FIELDS[key]) {
+      if (key === "source_url" && def.sourceLabel) {
+        return Object.assign({}, COMMON_FIELDS[key], { label: def.sourceLabel });
+      }
+      return COMMON_FIELDS[key];
+    }
+    return { key: key, label: key, type: "text", width: 160 };
+  }
+
+  function rowOps(code, key) {
+    return '<button type="button" class="zga-link-btn" data-act="edit-row" data-code="' + code + '" data-key="' + esc(key) + '">编辑</button>' +
+      '<button type="button" class="zga-link-btn zga-danger" data-act="delete-row" data-code="' + code + '" data-key="' + esc(key) + '">删除</button>';
+  }
+
+  function buildDetailTable(def, pageData) {
+    var widths = [56];
+    var heads = ['<th class="zga-seq">序号</th>'];
+    def.columns.forEach(function (key) {
+      var field = resolveField(def, key);
+      widths.push(field.width || 160);
+      heads.push('<th title="' + esc(field.label) + '">' + esc(field.label) + '</th>');
+    });
+    widths.push(112);
+    heads.push('<th class="zga-ops-head">操作</th>');
+    var minWidth = widths.reduce(function (a, b) { return a + b; }, 0);
+    var cols = widths.map(function (w) { return '<col style="width:' + w + 'px">'; }).join("");
+    var body = "";
+    if (!pageData.items.length) {
+      body = '<tr><td colspan="' + (def.columns.length + 2) + '" class="zga-empty">暂无数据</td></tr>';
+    } else {
+      pageData.items.forEach(function (entry, idx) {
+        var seq = (pageData.page - 1) * PAGE_SIZE + idx + 1;
+        var cells = ['<td class="zga-seq">' + seq + '</td>'];
+        def.columns.forEach(function (key) {
+          var value = entry.row[key];
+          if (key === "source_url" && value == null) value = entry.row.source_urls;
+          cells.push('<td>' + cellHtml(value, resolveField(def, key)) + '</td>');
+        });
+        cells.push('<td class="zga-ops">' + rowOps(def.code, entry.key) + '</td>');
+        body += '<tr>' + cells.join("") + '</tr>';
+      });
+    }
+    return '<div class="zga-table-wrap"><table class="zga-table" style="min-width:' + minWidth + 'px">' +
+      '<colgroup>' + cols + '</colgroup>' +
+      '<thead><tr>' + heads.join("") + '</tr></thead>' +
+      '<tbody>' + body + '</tbody></table></div>';
+  }
+
+  function metaItem(label, value) {
+    return '<div class="zga-meta-item"><dt>' + esc(label) + '</dt><dd>' + esc(value == null || value === "" ? "—" : value) + '</dd></div>';
+  }
+
+  function buildDetailHtml(inst) {
+    var name = inst && inst.name != null ? String(inst.name) : "未命名机构";
+    var hardKt = inst && inst.kt_id != null ? inst.kt_id : currentKtId;
+    var dataId = inst && inst.data_id != null ? inst.data_id : (inst && inst.archive_id != null ? inst.archive_id : "—");
+    var created = inst && (inst.created_at || inst.createdAt) ? (inst.created_at || inst.createdAt) : "—";
+    var updated = inst && (inst.updated_at || inst.updatedAt) ? (inst.updated_at || inst.updatedAt) : "—";
+    var nameTitle = inst && inst.name_en ? ' title="' + esc(inst.name_en) + '"' : "";
+
+    var tabButtons = TABS.map(function (def) {
+      var count = getRows(currentKtId, def.code).length;
+      var active = def.code === activeTab;
+      return '<button type="button" role="tab" aria-selected="' + (active ? "true" : "false") + '" class="zga-tab' + (active ? " is-active" : "") + '" data-act="tab" data-tab="' + def.code + '">' +
+        esc(def.label) + '<span class="zga-tab-count">' + count + '</span></button>';
+    }).join("");
+
+    var def = TAB_BY_CODE[activeTab] || TABS[0];
+    var rows = getRows(currentKtId, def.code);
+    var entries = rowsWithKeys(rows);
+    var pageData = paginate(entries, tabPages[def.code] || 1);
+    tabPages[def.code] = pageData.page;
+
+    return '<div class="zga-page">' +
+      '<div class="zga-breadcrumb">' +
+        '<nav class="zga-crumbs" aria-label="面包屑"><a href="#/admin">机构档案</a><span class="zga-sep">/</span><a href="#/admin">机构列表</a><span class="zga-sep">/</span><span class="zga-current">' + esc(name) + '</span></nav>' +
+        '<a class="zga-btn" href="#/admin">← 返回机构列表</a>' +
+      '</div>' +
+      '<section class="zga-card zga-detail-head">' +
+        '<div class="zga-detail-title">' +
+          '<h1' + nameTitle + '>' + esc(name) + '</h1>' +
+          '<button type="button" class="zga-btn" data-act="refresh-all">全部更新</button>' +
+        '</div>' +
+        '<dl class="zga-meta">' +
+          metaItem("机构编号", hardKt) +
+          metaItem("数据主键", dataId) +
+          metaItem("创建时间", formatStamp(created, true)) +
+          metaItem("最近更新时间", formatStamp(updated, true)) +
+        '</dl>' +
+      '</section>' +
+      '<section class="zga-card zga-tabs-card">' +
+        '<div class="zga-tabs" role="tablist" aria-label="机构子表">' + tabButtons + '</div>' +
+        '<div class="zga-tab-panel" role="tabpanel" aria-label="' + esc(def.label) + '">' +
+          '<div class="zga-tab-toolbar">' +
+            '<div class="zga-tab-title"><h2>' + esc(def.label) + '数据维护</h2><p>共 ' + pageData.total + ' 条记录</p></div>' +
+            '<div class="zga-toolbar-actions">' +
+              '<button type="button" class="zga-btn" data-act="task-open" data-tab="' + def.code + '">下发数据更新任务</button>' +
+              '<button type="button" class="zga-btn zga-btn-primary" data-act="add-row" data-code="' + def.code + '">+ 新增</button>' +
+            '</div>' +
+          '</div>' +
+          buildDetailTable(def, pageData) +
+          buildPager(pageData, "detail") +
+        '</div>' +
+      '</section>' +
+      '</div>';
+  }
+
+  function renderDetailView() {
+    var inst = getInstitution(currentKtId);
+    updateShellCrumb();
+    if (!inst) {
+      mount('<div class="zga-page"><div class="zga-card zga-notfound"><h1>未找到机构</h1><p>机构编号 ' + esc(currentKtId) + ' 不在当前机构列表中。</p><a class="zga-btn zga-btn-primary" href="#/admin">返回机构列表</a></div></div>');
+      return;
+    }
+    mount(buildDetailHtml(inst));
+  }
+
+  function renderCurrent(opts) {
+    opts = opts || {};
+    var y = window.scrollY || document.documentElement.scrollTop || 0;
+    if (currentView === "list") renderListView();
+    else renderDetailView();
+    if (opts.preserveScroll) window.scrollTo(0, y);
+  }
+
+  function updateShellCrumb() {
+    try {
+      var crumb = document.getElementById("crumb");
+      var inst = currentView === "detail" ? getInstitution(currentKtId) : null;
+      var label = currentView === "detail" ? (inst && inst.name ? inst.name : "机构详情") : "机构档案";
+      if (crumb) {
+        crumb.innerHTML = currentView === "detail"
+          ? '<b>机构档案</b> / ' + esc(label)
+          : '<b>机构档案</b>';
+      }
+      document.title = label + " · ZGCLab 境外机构数据平台";
+    } catch (e) { /* 外壳不在时不阻断模块 */ }
+  }
+
+  /* ---------- 弹窗基础 ---------- */
+  function openModal(layerHtml) {
+    var host = document.querySelector(".admin-app #zga-modal-host");
+    if (!host) return;
+    host.innerHTML = layerHtml;
+    host.hidden = false;
+    activeModalClose = closeModal;
+    var focusTarget = host.querySelector("input:not([type=checkbox]), select, textarea");
+    if (focusTarget) {
+      setTimeout(function () {
+        try { focusTarget.focus(); } catch (e) { /* ignore */ }
+      }, 30);
+    }
+  }
+
+  function closeModal() {
+    var host = document.querySelector(".admin-app #zga-modal-host");
+    if (host) {
+      host.hidden = true;
+      host.innerHTML = "";
+    }
+    activeModalClose = null;
+  }
+
+  function setFormError(form, message) {
+    var box = form.querySelector(".zga-form-error");
+    if (!box) return;
+    box.textContent = message;
+    box.hidden = !message;
+  }
+
+  /* ---------- 新增 / 编辑弹窗 ---------- */
+  function formFieldHtml(field, value) {
+    var id = "zga-field-" + field.key;
+    var cls = "zga-field" + (field.type === "textarea" ? " is-wide" : "");
+    var label = '<label class="' + cls + '" for="' + id + '"><span class="zga-field-label">' +
+      esc(field.label) + (field.required ? '<em>*</em>' : '') + '</span>';
+    var control = "";
+    if (field.type === "textarea") {
+      control = '<textarea id="' + id + '" name="' + field.key + '" rows="' + (field.rows || 3) + '" placeholder="请输入' + esc(field.label) + '">' + esc(joinArray(value)) + '</textarea>';
+    } else if (field.type === "select") {
+      var options = (field.options || []).slice();
+      var current = value == null ? "" : String(value);
+      if (current && options.indexOf(current) === -1) options.unshift(current);
+      control = '<select id="' + id + '" name="' + field.key + '"><option value="">请选择</option>' +
+        options.map(function (opt) {
+          return '<option value="' + esc(opt) + '"' + (current === String(opt) ? " selected" : "") + '>' + esc(opt) + '</option>';
+        }).join("") + '</select>';
+    } else if (field.type === "date") {
+      control = '<input id="' + id + '" name="' + field.key + '" type="date" value="' + esc(toDateInput(value)) + '">';
+    } else if (field.type === "datetime") {
+      control = '<input id="' + id + '" name="' + field.key + '" type="datetime-local" value="' + esc(toDateTimeInput(value)) + '">';
+    } else if (field.type === "url") {
+      control = '<input id="' + id + '" name="' + field.key + '" type="text" inputmode="url" value="' + esc(value == null ? "" : value) + '" placeholder="https://">';
+    } else if (field.type === "tags") {
+      control = '<input id="' + id + '" name="' + field.key + '" type="text" value="' + esc(joinArray(value)) + '" placeholder="多个值用；分隔">';
+    } else {
+      control = '<input id="' + id + '" name="' + field.key + '" type="text" value="' + esc(value == null ? "" : value) + '" placeholder="请输入' + esc(field.label) + '">';
+    }
+    return label + control + '</label>';
+  }
+
+  function toDateInput(value) {
+    var text = value == null ? "" : String(value);
+    var m = text.match(/^\d{4}-\d{2}-\d{2}/);
+    return m ? m[0] : "";
+  }
+
+  function toDateTimeInput(value) {
+    var text = value == null ? "" : String(value).replace(" ", "T");
+    var m = text.match(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/);
+    return m ? m[0] : "";
+  }
+
+  function openRowForm(code, key) {
+    var def = TAB_BY_CODE[code];
+    if (!def) return;
+    var row = null;
+    if (key != null && key !== "") {
+      var entry = findEntry(code, key);
+      if (!entry) return;
+      row = entry.row;
+    }
+    var isEdit = !!row;
+    var title = (isEdit ? "编辑" : "新增") + " · " + def.label;
+    var fieldsHtml = def.fields.map(function (field) {
+      return formFieldHtml(field, row ? row[field.key] : "");
+    }).join("");
+    var sourceField = resolveField(def, "source_url");
+    var confField = { key: "confidence", label: "置信度", type: "select", options: ["高", "中", "低"] };
+    var layer = '<div class="zga-modal-layer">' +
+      '<div class="zga-modal-mask" data-act="close-modal"></div>' +
+      '<form class="zga-modal" data-form="row" data-code="' + def.code + '" data-key="' + (isEdit ? esc(key) : "") + '" novalidate>' +
+        '<div class="zga-modal-head"><h3>' + esc(title) + '</h3><button type="button" class="zga-icon-btn" data-act="close-modal" aria-label="关闭">×</button></div>' +
+        '<div class="zga-modal-body">' +
+          '<div class="zga-form-grid">' + fieldsHtml + '</div>' +
+          '<div class="zga-form-common">' +
+            formFieldHtml(sourceField, row ? row.source_url : "") +
+            formFieldHtml(confField, row ? row.confidence : "") +
+          '</div>' +
+          '<div class="zga-form-error" hidden></div>' +
+        '</div>' +
+        '<div class="zga-modal-foot"><button type="button" class="zga-btn" data-act="close-modal">取消</button><button type="submit" class="zga-btn zga-btn-primary">保存</button></div>' +
+      '</form>' +
+      '</div>';
+    openModal(layer);
+  }
+
+  function normalizeFieldValue(field, raw) {
+    if (field.type === "tags") {
+      if (Array.isArray(raw)) return raw;
+      return String(raw == null ? "" : raw).split(/[;；,，、\n]+/).map(function (s) {
+        return s.trim();
+      }).filter(Boolean);
+    }
+    return String(raw == null ? "" : raw).trim();
+  }
+
+  function isEmptyValue(value) {
+    if (Array.isArray(value)) return value.length === 0;
+    return String(value == null ? "" : value).trim() === "";
+  }
+
+  function validLink(text) {
+    if (/^[\w.-]+\.[a-z]{2,}(\/\S*)?$/i.test(text)) text = "https://" + text;
+    if (!/^https?:\/\/\S+$/i.test(text)) return "";
+    return window.ZGCLAB_CORE.safeUrl(text);
+  }
+
+  function saveRowForm(form) {
+    var code = form.getAttribute("data-code");
+    var key = form.getAttribute("data-key") || null;
+    var def = TAB_BY_CODE[code];
+    if (!def) return;
+    var fd = new FormData(form);
+    var values = {};
+    var errors = [];
+    def.fields.forEach(function (field) {
+      var value = normalizeFieldValue(field, fd.get(field.key));
+      if (field.required && isEmptyValue(value)) errors.push(field.label + "为必填项");
+      if (!isEmptyValue(value) && field.type === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(value)) errors.push(field.label + "日期格式不正确");
+      if (!isEmptyValue(value) && field.type === "url" && !validLink(value)) errors.push(field.label + "链接格式不正确");
+      values[field.key] = value;
+    });
+    var source = String(fd.get("source_url") || "").trim();
+    if (source && !validLink(source)) errors.push("来源链接格式不正确");
+    var confidence = String(fd.get("confidence") || "").trim();
+    if (confidence && ["高", "中", "低"].indexOf(confidence) === -1 && !/^(0(\.\d+)?|1(\.0+)?)$/.test(confidence)) errors.push("置信度取值不正确");
+    if (errors.length) {
+      setFormError(form, errors.join("；"));
+      return;
+    }
+    var rows = getRows(currentKtId, code).slice();
+    var common = { source_url: source, confidence: confidence };
+    var isEdit = key != null && key !== "";
+    if (isEdit) {
+      var idx = findRowIndex(code, key);
+      if (idx === -1) {
+        setFormError(form, "记录已不存在，请刷新后重试");
+        return;
+      }
+      rows[idx] = Object.assign({}, rows[idx], values, common);
+    } else {
+      var inst = getInstitution(currentKtId);
+      var record = Object.assign({
+        id: newId(),
+        kt_id: ktIdValue(),
+        archive_id: inst && inst.data_id != null ? inst.data_id : undefined
+      }, values, common);
+      rows.push(record);
+    }
+    persistRows(currentKtId, code, rows);
+    closeModal();
+    renderCurrent({ preserveScroll: true });
+    showToast(storageToast(isEdit ? "已保存修改" : "已新增记录"));
+  }
+
+  /* ---------- 删除确认 ---------- */
+  function openDelete(code, key) {
+    var def = TAB_BY_CODE[code];
+    var entry = findEntry(code, key);
+    if (!def || !entry) return;
+    var firstField = def.fields[0];
+    var summary = firstField ? displayValue(entry.row[firstField.key]) : "";
+    var layer = '<div class="zga-modal-layer">' +
+      '<div class="zga-modal-mask" data-act="close-modal"></div>' +
+      '<div class="zga-modal zga-modal-sm" role="dialog" aria-modal="true">' +
+        '<div class="zga-modal-head"><h3>删除确认</h3><button type="button" class="zga-icon-btn" data-act="close-modal" aria-label="关闭">×</button></div>' +
+        '<div class="zga-modal-body">' +
+          '<p class="zga-confirm-text">确定要删除「' + esc(def.label) + '」中的记录' + (summary ? '「' + esc(summary) + '」' : "") + '吗？</p>' +
+          '<p class="zga-confirm-hint">删除后将从当前演示数据中移除，刷新后保持删除状态。</p>' +
+        '</div>' +
+        '<div class="zga-modal-foot"><button type="button" class="zga-btn" data-act="close-modal">取消</button>' +
+          '<button type="button" class="zga-btn zga-btn-danger" data-act="confirm-delete" data-code="' + def.code + '" data-key="' + esc(key) + '">删除</button></div>' +
+      '</div>' +
+      '</div>';
+    openModal(layer);
+  }
+
+  function doDelete(code, key) {
+    var def = TAB_BY_CODE[code];
+    if (!def) return;
+    var idx = findRowIndex(code, key);
+    if (idx === -1) {
+      closeModal();
+      return;
+    }
+    var rows = getRows(currentKtId, code).slice();
+    rows.splice(idx, 1);
+    persistRows(currentKtId, code, rows);
+    closeModal();
+    renderCurrent({ preserveScroll: true });
+    showToast(storageToast("已删除记录"));
+  }
+
+  /* ---------- 下发更新任务弹窗 ---------- */
+  function defaultDueDate() {
+    var d = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+  }
+
+  function openTaskModal(preset) {
+    var inst = getInstitution(currentKtId);
+    var instName = inst && inst.name ? inst.name : String(currentKtId);
+    var allSelected = preset === "all";
+    var currentCode = allSelected ? "" : (preset && TAB_BY_CODE[preset] ? preset : activeTab);
+    var note = allSelected
+      ? "全部更新：对该机构 15 类子表全部发起数据更新。"
+      : "针对「" + (TAB_BY_CODE[currentCode] ? TAB_BY_CODE[currentCode].label : "当前标签") + "」子表发起数据更新。";
+    var scopes = TABS.map(function (def) {
+      var checked = allSelected || def.code === currentCode;
+      return '<label class="zga-scope-item"><input type="checkbox" name="scope" value="' + def.code + '"' + (checked ? " checked" : "") + '>' + esc(def.label) + '</label>';
+    }).join("");
+    var layer = '<div class="zga-modal-layer">' +
+      '<div class="zga-modal-mask" data-act="close-modal"></div>' +
+      '<form class="zga-modal zga-modal-task" data-form="task" novalidate>' +
+        '<div class="zga-modal-head"><h3>下发数据更新任务</h3><button type="button" class="zga-icon-btn" data-act="close-modal" aria-label="关闭">×</button></div>' +
+        '<div class="zga-modal-body">' +
+          '<div class="zga-task-org">机构：<b>' + esc(instName) + '</b><span>（' + esc(currentKtId) + '）</span></div>' +
+          '<div class="zga-scope-head"><span class="zga-field-label">范围<em>*</em></span>' +
+            '<div class="zga-scope-actions"><button type="button" class="zga-text-btn" data-act="scope-all">全选</button><button type="button" class="zga-text-btn" data-act="scope-none">清空</button></div>' +
+          '</div>' +
+          '<div class="zga-scope-grid">' + scopes + '</div>' +
+          '<div class="zga-form-grid">' +
+            '<label class="zga-field" for="zga-task-priority"><span class="zga-field-label">优先级</span><select id="zga-task-priority" name="priority"><option value="高" selected>高</option><option value="中">中</option><option value="低">低</option></select></label>' +
+            '<label class="zga-field" for="zga-task-due"><span class="zga-field-label">截止日期<em>*</em></span><input id="zga-task-due" name="due_date" type="date" value="' + defaultDueDate() + '"></label>' +
+          '</div>' +
+          '<label class="zga-field is-wide" for="zga-task-note"><span class="zga-field-label">说明</span><textarea id="zga-task-note" name="note" rows="3" placeholder="补充任务说明（可选）">' + esc(note) + '</textarea></label>' +
+          '<div class="zga-form-error" hidden></div>' +
+        '</div>' +
+        '<div class="zga-modal-foot"><button type="button" class="zga-btn" data-act="close-modal">取消</button><button type="submit" class="zga-btn zga-btn-primary">下发</button></div>' +
+      '</form>' +
+      '</div>';
+    openModal(layer);
+  }
+
+  function toggleScopes(root, checked) {
+    var boxes = root.querySelectorAll('input[name="scope"]');
+    for (var i = 0; i < boxes.length; i++) boxes[i].checked = checked;
+  }
+
+  function submitTaskForm(form) {
+    var fd = new FormData(form);
+    var scopes = fd.getAll("scope").filter(function (code) { return !!TAB_BY_CODE[code]; });
+    var due = String(fd.get("due_date") || "").trim();
+    var errors = [];
+    if (!scopes.length) errors.push("请至少勾选一个更新范围");
+    if (!due) errors.push("截止日期为必填项");
+    else if (!/^\d{4}-\d{2}-\d{2}$/.test(due)) errors.push("截止日期格式不正确");
+    if (errors.length) {
+      setFormError(form, errors.join("；"));
+      return;
+    }
+    var priority = String(fd.get("priority") || "中");
+    if (["高", "中", "低"].indexOf(priority) === -1) priority = "中";
+    store.tasks.unshift({
+      id: "task-" + newId(),
+      kt_id: ktIdValue(),
+      scope: scopes,
+      priority: priority,
+      due_date: due,
+      note: String(fd.get("note") || "").trim(),
+      status: "已下发",
+      created_at: formatNow()
+    });
+    if (store.tasks.length > 200) store.tasks.length = 200;
+    var ok = saveStore();
+    closeModal();
+    showToast(ok ? "已下发更新任务（演示数据，已写入本地）" : "任务已记录（本地存储不可用，仅本次会话有效）");
+  }
+
+  /* ---------- 事件绑定 ---------- */
+  function bindApp(root) {
+    root.addEventListener("click", function (e) {
+      var target = e.target && e.target.closest ? e.target.closest("[data-act]") : null;
+      if (!target || !root.contains(target)) return;
+      var act = target.getAttribute("data-act");
+      if (act === "close-modal") {
+        closeModal();
+      } else if (act === "tab") {
+        var tab = target.getAttribute("data-tab");
+        if (TAB_BY_CODE[tab]) {
+          activeTab = tab;
+          if (!tabPages[activeTab]) tabPages[activeTab] = 1;
+          var hash = window.location.hash.split("?");
+          var params = new URLSearchParams(hash[1] || "");
+          params.set("tab", activeTab);
+          history.replaceState(null, "", hash[0] + "?" + params);
+          renderCurrent({ preserveScroll: true });
+        }
+      } else if (act === "add-row") {
+        openRowForm(target.getAttribute("data-code"), null);
+      } else if (act === "edit-row") {
+        openRowForm(target.getAttribute("data-code"), target.getAttribute("data-key"));
+      } else if (act === "delete-row") {
+        openDelete(target.getAttribute("data-code"), target.getAttribute("data-key"));
+      } else if (act === "confirm-delete") {
+        doDelete(target.getAttribute("data-code"), target.getAttribute("data-key"));
+      } else if (act === "task-open") {
+        openTaskModal(target.getAttribute("data-tab") || activeTab);
+      } else if (act === "refresh-all") {
+        openTaskModal("all");
+      } else if (act === "scope-all") {
+        toggleScopes(root, true);
+      } else if (act === "scope-none") {
+        toggleScopes(root, false);
+      } else if (act === "page") {
+        var page = parseInt(target.getAttribute("data-page"), 10) || 1;
+        var pageTarget = target.getAttribute("data-target");
+        if (pageTarget === "list") {
+          listPage = page;
+          refreshListResults(root);
+        } else {
+          tabPages[activeTab] = page;
+          renderCurrent({ preserveScroll: true });
+        }
+      } else if (act === "reset-search") {
+        listQuery = "";
+        listPage = 1;
+        var input = root.querySelector("#zga-search-input");
+        if (input) input.value = "";
+        refreshListResults(root);
+      } else if (act === "retry") {
+        ZGCLAB_ADMIN(currentView === "list" ? "list" : currentKtId, null);
+      }
+    });
+
+    root.addEventListener("submit", function (e) {
+      var form = e.target && e.target.closest ? e.target.closest("form[data-form]") : null;
+      if (!form || !root.contains(form)) return;
+      e.preventDefault();
+      var kind = form.getAttribute("data-form");
+      if (kind === "search") {
+        var input = form.querySelector('input[name="q"]');
+        listQuery = input ? input.value : "";
+        listPage = 1;
+        refreshListResults(root);
+      } else if (kind === "row") {
+        saveRowForm(form);
+      } else if (kind === "task") {
+        submitTaskForm(form);
+      }
+    });
+
+    var searchInput = root.querySelector("#zga-search-input");
+    if (searchInput) {
+      searchInput.addEventListener("input", function () {
+        listQuery = this.value;
+        listPage = 1;
+        refreshListResults(root);
+      });
+    }
+  }
+
+  /* ---------- 路由入口 ---------- */
+  function ZGCLAB_ADMIN(route, params, signal) {
+    var currentToken = ++renderToken;
+    var isList = !route || route === "list" || route === "institutions";
+
+    if (isList) {
+      currentView = "list";
+      listPage = 1;
+      if (params && typeof params.get === "function") {
+        var q = params.get("q");
+        if (q != null) listQuery = q;
+      }
+    } else {
+      var nextKt = String(route);
+      if (currentView !== "detail" || currentKtId !== nextKt) {
+        activeTab = "T01";
+        tabPages = {};
+      }
+      var tabParam = params && typeof params.get === "function" ? params.get("tab") : null;
+      if (tabParam && TAB_BY_CODE[tabParam]) activeTab = tabParam;
+      currentView = "detail";
+      currentKtId = nextKt;
+    }
+
+    updateShellCrumb();
+
+    if (dataReady) {
+      renderCurrent();
+      window.scrollTo(0, 0);
+      return;
+    }
+
+    mount('<div class="zga-page"><div class="zga-card zga-loading">正在加载机构档案数据…</div></div>');
+    ensureData().then(function () {
+      if (currentToken !== renderToken || (signal && signal.aborted) || document.body.dataset.route !== "admin") return;
+      renderCurrent();
+      if (pendingWarning) {
+        showToast(pendingWarning);
+        pendingWarning = "";
+      }
+      window.scrollTo(0, 0);
+    }).catch(function (err) {
+      if (currentToken !== renderToken || (signal && signal.aborted) || document.body.dataset.route !== "admin") return;
+      var message = err && err.message ? err.message : String(err);
+      mount('<div class="zga-page"><div class="zga-card zga-error"><h1>机构档案加载失败</h1><p>' + esc(message) + '</p><button type="button" class="zga-btn zga-btn-primary" data-act="retry">重新加载</button></div></div>');
+    });
+  }
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && activeModalClose && document.querySelector(".admin-app #zga-modal-host:not([hidden])")) {
+      e.preventDefault();
+      activeModalClose();
+    }
+  });
+
+  window.ZGCLAB_ADMIN = ZGCLAB_ADMIN;
+})();

@@ -60,7 +60,9 @@
   }
 
   async function mount(shell, password) {
-    const css = (await Promise.all(["styles.css", "projects.css", "research.css", "assistant.css"].map(decrypt))).join("\n");
+    const stylesheets = ["styles.css", "projects.css", "research.css", "assistant.css"];
+    if (manifest.assets["admin/admin.css"]) stylesheets.push("admin/admin.css");
+    const css = (await Promise.all(stylesheets.map(decrypt))).join("\n");
     // Load the small startup assets before replacing the login screen.
     await loadScript("data/meta.js");
     await loadScript("core.js");

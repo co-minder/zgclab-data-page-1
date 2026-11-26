@@ -47,6 +47,11 @@ def main() -> None:
             key = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=salt, iterations=ITERATIONS).derive(password.encode())
             aes = AESGCM(key)
     paths = [HERE / name for name in ["index.html", "styles.css", "app.js", "core.js", "query.js", "explorer.js", "tools.js", "service-config.js", "service-client.js", "projects.js", "projects.css", "research.js", "research.css", "assistant.js", "assistant.css", "systems/systems.js", "systems/echarts.min.js"]]
+    archive = HERE / "data" / "institutions"
+    archive_tabs = sorted(archive.glob("T[0-9][0-9]_*.js"))
+    if [path.name[:3] for path in archive_tabs] != [f"T{index:02}" for index in range(1, 16)]:
+        raise SystemExit("Build the 15 institution archive snapshots in data/institutions/ before publishing.")
+    paths += [HERE / "admin/admin.js", HERE / "admin/admin.css", archive / "index.js", *archive_tabs]
     paths += sorted((HERE / "data").glob("*.js"))
     meta = json.loads((HERE / "data/meta.js").read_text().split("=", 1)[1].strip().removesuffix(";"))
     paths += sorted((HERE / "data/details" / meta["version"]).glob("*.js"))

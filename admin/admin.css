@@ -1,0 +1,593 @@
+/* 机构档案 · admin 模块样式
+ * 所有规则均作用域在 .admin-app 内，不影响站点其他页面
+ */
+
+.admin-app {
+  --zga-bg: #f4f6fa;
+  --zga-card: #ffffff;
+  --zga-ink: #1f2937;
+  --zga-text: #334155;
+  --zga-muted: #64748b;
+  --zga-faint: #94a3b8;
+  --zga-line: #e5e9f0;
+  --zga-line-soft: #eef1f6;
+  --zga-blue: #2563eb;
+  --zga-blue-dark: #1d4ed8;
+  --zga-blue-soft: #eff6ff;
+  --zga-red: #dc2626;
+  --zga-red-soft: #fef2f2;
+  color-scheme: light;
+  background: var(--zga-bg);
+  color: var(--zga-ink);
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 20px 22px 26px;
+  min-height: calc(100vh - 150px);
+  font-size: 13px;
+  line-height: 1.5;
+  box-shadow: 0 12px 30px -26px rgba(15, 23, 42, 0.45);
+}
+
+.admin-app *,
+.admin-app *::before,
+.admin-app *::after { box-sizing: border-box; }
+
+.admin-app h1,
+.admin-app h2,
+.admin-app h3,
+.admin-app p,
+.admin-app dl,
+.admin-app dd,
+.admin-app dt { margin: 0; padding: 0; }
+
+.admin-app h1 { font-size: 22px; line-height: 1.35; font-weight: 650; color: var(--zga-ink); }
+.admin-app h2 { font-size: 15px; line-height: 1.4; font-weight: 600; color: var(--zga-ink); }
+.admin-app h3 { font-size: 16px; line-height: 1.4; font-weight: 600; color: var(--zga-ink); }
+.admin-app a { color: var(--zga-blue); text-decoration: none; }
+.admin-app a:hover { text-decoration: underline; }
+.admin-app button,
+.admin-app input,
+.admin-app select,
+.admin-app textarea { font-family: inherit; font-size: 13px; }
+.admin-app input,
+.admin-app select,
+.admin-app textarea { color: var(--zga-ink); }
+.admin-app input[type="checkbox"] { accent-color: var(--zga-blue); }
+.admin-app ::placeholder { color: #a3aebf; opacity: 1; }
+
+.admin-app .zga-page { width: 100%; }
+.admin-app .zga-crumbs { display: none; }
+.admin-app .zga-breadcrumb { justify-content: flex-end; }
+
+.admin-app .zga-page-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.admin-app .zga-page-head p { margin-top: 4px; color: var(--zga-muted); font-size: 12.5px; }
+
+.admin-app .zga-card {
+  background: var(--zga-card);
+  border: 1px solid var(--zga-line);
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+.admin-app .zga-card + .zga-card { margin-top: 14px; }
+
+/* ---------- 按钮 ---------- */
+.admin-app .zga-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid #d5dbe5;
+  border-radius: 6px;
+  background: #fff;
+  color: var(--zga-text);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  text-decoration: none;
+  transition: border-color .15s, background .15s, color .15s;
+}
+.admin-app .zga-btn:hover {
+  border-color: #b9c4d4;
+  color: var(--zga-ink);
+  text-decoration: none;
+}
+.admin-app .zga-btn:focus-visible,
+.admin-app .zga-link-btn:focus-visible,
+.admin-app .zga-page-btn:focus-visible,
+.admin-app .zga-tab:focus-visible,
+.admin-app .zga-icon-btn:focus-visible {
+  outline: 2px solid rgba(37, 99, 235, .35);
+  outline-offset: 1px;
+}
+.admin-app .zga-btn-primary,
+.admin-app .zga-btn-primary:hover {
+  background: var(--zga-blue);
+  border-color: var(--zga-blue);
+  color: #fff;
+}
+.admin-app .zga-btn-primary:hover { background: var(--zga-blue-dark); border-color: var(--zga-blue-dark); }
+.admin-app .zga-btn-danger { background: var(--zga-red); border-color: var(--zga-red); color: #fff; }
+.admin-app .zga-btn-danger:hover { background: #b91c1c; border-color: #b91c1c; color: #fff; }
+.admin-app .zga-btn-sm { height: 30px; padding: 0 10px; font-size: 12px; }
+
+.admin-app .zga-link-btn,
+.admin-app .zga-text-btn {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--zga-blue);
+  font-size: 12.5px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.admin-app .zga-link-btn:hover,
+.admin-app .zga-text-btn:hover { color: var(--zga-blue-dark); text-decoration: underline; }
+.admin-app .zga-link-btn.zga-danger { color: var(--zga-red); margin-left: 10px; }
+.admin-app .zga-link-btn.zga-danger:hover { color: #b91c1c; }
+
+.admin-app .zga-icon-btn {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--zga-line);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--zga-muted);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.admin-app .zga-icon-btn:hover { color: var(--zga-ink); border-color: #c7d2e0; }
+
+/* ---------- 列表页 ---------- */
+.admin-app .zga-list-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--zga-line-soft);
+}
+.admin-app .zga-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  max-width: 620px;
+  min-width: 0;
+}
+.admin-app .zga-search input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid #d5dbe5;
+  border-radius: 6px;
+  background: #fff;
+  outline: none;
+}
+.admin-app .zga-search input:focus {
+  border-color: var(--zga-blue);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, .1);
+}
+.admin-app .zga-list-meta { color: var(--zga-muted); font-size: 12.5px; white-space: nowrap; }
+.admin-app .zga-list-meta b { color: var(--zga-ink); font-weight: 600; }
+
+/* ---------- 表格 ---------- */
+.admin-app .zga-table-wrap { scrollbar-color: #cbd5e1 #f1f5f9; }
+.admin-app .zga-table-wrap::-webkit-scrollbar { height: 8px; }
+.admin-app .zga-table-wrap::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+.admin-app .zga-table-wrap::-webkit-scrollbar-track { background: #f1f5f9; }
+
+.admin-app .zga-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.admin-app .zga-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 12.5px;
+}
+.admin-app .zga-table th {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--zga-line);
+  background: #f8fafc;
+  color: #475569;
+  font-weight: 600;
+  font-size: 12px;
+  text-align: left;
+  white-space: nowrap;
+}
+.admin-app .zga-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--zga-line-soft);
+  color: var(--zga-text);
+  vertical-align: middle;
+}
+.admin-app .zga-table tbody tr:hover td { background: #f8fbff; }
+.admin-app .zga-table tbody tr:last-child td { border-bottom: 0; }
+.admin-app .zga-table .zga-seq { color: var(--zga-muted); font-variant-numeric: tabular-nums; }
+.admin-app .zga-table .zga-ops { white-space: nowrap; }
+.admin-app .zga-table .zga-ops-head { width: 112px; }
+.admin-app .zga-empty {
+  padding: 54px 12px !important;
+  text-align: center;
+  color: var(--zga-faint) !important;
+  font-size: 13px;
+}
+.admin-app .zga-cell {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.admin-app .zga-muted { color: var(--zga-faint); }
+
+.admin-app .zga-pager {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 18px;
+  border-top: 1px solid var(--zga-line-soft);
+  color: var(--zga-muted);
+  font-size: 12.5px;
+}
+.admin-app .zga-pager-total { white-space: nowrap; }
+.admin-app .zga-pager-controls { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+.admin-app .zga-page-btn {
+  min-width: 30px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid #d5dbe5;
+  border-radius: 5px;
+  background: #fff;
+  color: var(--zga-text);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+.admin-app .zga-page-btn:hover { border-color: #b9c4d4; color: var(--zga-ink); }
+.admin-app .zga-page-btn.is-active { background: var(--zga-blue); border-color: var(--zga-blue); color: #fff; }
+.admin-app .zga-page-btn:disabled { opacity: .42; cursor: not-allowed; }
+.admin-app .zga-page-ellipsis { padding: 0 2px; color: var(--zga-faint); }
+.admin-app .zga-page-size { white-space: nowrap; }
+
+/* ---------- 详情头部 ---------- */
+.admin-app .zga-breadcrumb {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  color: var(--zga-muted);
+  font-size: 13px;
+}
+.admin-app .zga-crumbs { display: none; }
+.admin-app .zga-sep { margin: 0 8px; color: #cbd5e1; }
+.admin-app .zga-current { color: var(--zga-ink); font-weight: 600; }
+
+.admin-app .zga-detail-head { padding: 20px 22px; }
+.admin-app .zga-detail-title {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+}
+.admin-app .zga-detail-title h1 { min-width: 0; overflow-wrap: anywhere; }
+.admin-app .zga-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 32px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--zga-line-soft);
+}
+.admin-app .zga-meta-item { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.admin-app .zga-meta-item dt { color: var(--zga-muted); font-size: 12.5px; white-space: nowrap; }
+.admin-app .zga-meta-item dd {
+  color: var(--zga-ink);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- 标签页 ---------- */
+.admin-app .zga-tabs-card { overflow: hidden; }
+.admin-app .zga-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 4px;
+  padding: 8px 10px 0;
+  border-bottom: 1px solid var(--zga-line);
+  background: #fff;
+}
+.admin-app .zga-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 5px 8px;
+  border: 0;
+  border-radius: 6px 6px 0 0;
+  background: transparent;
+  color: #475569;
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+.admin-app .zga-tab:hover { color: var(--zga-blue); background: #f5f8ff; }
+.admin-app .zga-tab.is-active {
+  color: var(--zga-blue);
+  background: var(--zga-blue-soft);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--zga-blue);
+}
+.admin-app .zga-tab-count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #f1f5f9;
+  color: var(--zga-muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 18px;
+  text-align: center;
+}
+.admin-app .zga-tab.is-active .zga-tab-count { background: #dbeafe; color: var(--zga-blue-dark); }
+
+.admin-app .zga-tab-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 16px 18px 14px;
+}
+.admin-app .zga-tab-title p { margin-top: 3px; color: var(--zga-muted); font-size: 12px; }
+.admin-app .zga-toolbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* ---------- 弹窗 ---------- */
+.admin-app .zga-modal-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 5vh 16px;
+  overflow: auto;
+}
+.admin-app .zga-modal-mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, .45);
+}
+.admin-app .zga-modal {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  width: min(860px, 100%);
+  max-height: 90vh;
+  border-radius: 12px;
+  background: #fff;
+  color: var(--zga-ink);
+  box-shadow: 0 30px 80px rgba(15, 23, 42, .32);
+}
+.admin-app .zga-modal-sm { width: min(440px, 100%); }
+.admin-app .zga-modal-task { width: min(680px, 100%); }
+.admin-app .zga-modal-head {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 18px 22px 14px;
+  border-bottom: 1px solid var(--zga-line-soft);
+}
+.admin-app .zga-modal-head h3 { flex: 1; min-width: 0; }
+.admin-app .zga-modal-body {
+  flex: 1;
+  min-height: 0;
+  padding: 18px 22px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.admin-app .zga-modal-foot {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 22px;
+  border-top: 1px solid var(--zga-line-soft);
+  border-radius: 0 0 12px 12px;
+  background: #fafbfc;
+}
+
+/* ---------- 表单 ---------- */
+.admin-app .zga-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 18px;
+}
+.admin-app .zga-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.admin-app .zga-field.is-wide { grid-column: 1 / -1; }
+.admin-app .zga-field-label { color: #475569; font-size: 12.5px; font-weight: 500; }
+.admin-app .zga-field-label em { margin-left: 2px; color: var(--zga-red); font-style: normal; }
+.admin-app .zga-field input,
+.admin-app .zga-field select,
+.admin-app .zga-field textarea {
+  width: 100%;
+  min-height: 36px;
+  padding: 8px 10px;
+  border: 1px solid #d5dbe5;
+  border-radius: 6px;
+  background: #fff;
+  outline: none;
+  line-height: 1.55;
+}
+.admin-app .zga-field textarea { resize: vertical; }
+.admin-app .zga-field input:focus,
+.admin-app .zga-field select:focus,
+.admin-app .zga-field textarea:focus {
+  border-color: var(--zga-blue);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, .1);
+}
+.admin-app .zga-form-common {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 14px 18px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px dashed #e2e8f0;
+}
+.admin-app .zga-form-error {
+  margin-top: 14px;
+  padding: 9px 12px;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+  background: var(--zga-red-soft);
+  color: #b91c1c;
+  font-size: 12.5px;
+}
+
+/* ---------- 删除确认 ---------- */
+.admin-app .zga-confirm-text { color: var(--zga-ink); font-size: 13.5px; line-height: 1.7; overflow-wrap: anywhere; }
+.admin-app .zga-confirm-hint { margin-top: 8px; color: var(--zga-muted); font-size: 12px; }
+
+/* ---------- 下发任务 ---------- */
+.admin-app .zga-task-org { margin-bottom: 16px; color: var(--zga-text); font-size: 13px; }
+.admin-app .zga-task-org b { color: var(--zga-ink); }
+.admin-app .zga-task-org span { color: var(--zga-muted); }
+.admin-app .zga-scope-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.admin-app .zga-scope-actions { display: flex; gap: 12px; }
+.admin-app .zga-scope-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px 12px;
+  margin-bottom: 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--zga-line);
+  border-radius: 8px;
+  background: #fafbfc;
+}
+.admin-app .zga-scope-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 0;
+  color: var(--zga-text);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.admin-app .zga-scope-item input { width: 14px; height: 14px; margin: 0; }
+.admin-app .zga-modal-task .zga-form-grid { margin-bottom: 14px; }
+
+/* ---------- 空状态 / 加载 / 错误 ---------- */
+.admin-app .zga-loading,
+.admin-app .zga-error,
+.admin-app .zga-notfound { padding: 48px 28px; text-align: center; }
+.admin-app .zga-loading { color: var(--zga-muted); font-size: 13px; }
+.admin-app .zga-error h1,
+.admin-app .zga-notfound h1 { margin-bottom: 8px; font-size: 18px; }
+.admin-app .zga-error p,
+.admin-app .zga-notfound p { margin-bottom: 16px; color: var(--zga-muted); font-size: 13px; overflow-wrap: anywhere; }
+
+/* ---------- Toast ---------- */
+.admin-app .zga-toast-host {
+  position: fixed;
+  left: 50%;
+  bottom: 34px;
+  z-index: 1200;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.admin-app .zga-toast {
+  padding: 10px 18px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, .92);
+  color: #fff;
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: nowrap;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, .25);
+}
+
+/* ---------- 水印 ---------- */
+.admin-app .zga-watermark {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  overflow: hidden;
+  opacity: .035;
+  pointer-events: none;
+  user-select: none;
+  color: #0f172a;
+}
+.admin-app .zga-wm-inner {
+  position: absolute;
+  left: -30%;
+  top: -30%;
+  width: 160%;
+  height: 160%;
+  display: grid;
+  grid-template-columns: repeat(4, 560px);
+  grid-auto-rows: 38px;
+  gap: 120px 150px;
+  align-content: start;
+  justify-content: start;
+  transform: rotate(-20deg);
+}
+.admin-app .zga-wm-text {
+  font-size: 12px;
+  line-height: 34px;
+  white-space: pre;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+/* ---------- 响应式 ---------- */
+@media (max-width: 900px) {
+  .admin-app { padding: 16px 12px 22px; border-radius: 10px; }
+  .admin-app .zga-form-grid,
+  .admin-app .zga-form-common { grid-template-columns: minmax(0, 1fr); }
+  .admin-app .zga-field.is-wide { grid-column: auto; }
+  .admin-app .zga-scope-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-app .zga-modal-layer { padding: 3vh 10px; }
+  .admin-app .zga-modal { max-height: 94vh; }
+}
+
+@media (max-width: 600px) {
+  .admin-app .zga-list-toolbar { flex-direction: column; align-items: stretch; gap: 10px; }
+  .admin-app .zga-search { max-width: none; flex-wrap: wrap; }
+  .admin-app .zga-search input { flex: 1 1 100%; }
+  .admin-app .zga-detail-title { flex-direction: column; align-items: stretch; gap: 12px; }
+  .admin-app .zga-scope-grid { grid-template-columns: minmax(0, 1fr); }
+  .admin-app .zga-pager-controls { margin-left: 0; }
+  .admin-app .zga-tab { padding: 8px 9px 10px; font-size: 12px; }
+  .admin-app .zga-toast { white-space: normal; max-width: 86vw; }
+}
