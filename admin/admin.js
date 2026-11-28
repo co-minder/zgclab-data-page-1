@@ -163,11 +163,13 @@
         f("business_description", "业务描述", "textarea", { width: 260, rows: 3 }),
         f("activity_preference", "活动偏好领域", "text", { width: 200 }),
         f("other_summary", "其他摘要", "textarea", { width: 220, rows: 3 }),
+        f("award_program", "资助项目", "text", { width: 210 }),
+        f("award_year", "授予年份", "text", { width: 96 }),
         f("funding_time", "资助时间", "text", { width: 120 }),
         f("funder_amount", "资助金额", "text", { width: 120 }),
         f("tags", "标签", "tags", { width: 180 })
       ],
-      columns: ["funder_name", "institution_nature", "business_description", "activity_preference", "other_summary", "funding_time", "funder_amount", "tags", "source_url"]
+      columns: ["funder_name", "award_program", "award_year", "institution_nature", "business_description", "activity_preference", "other_summary", "funding_time", "funder_amount", "tags", "source_url"]
     },
     {
       code: "T12", label: "下属机构与控制关系", globalName: "ZGCLAB_INST_T12", file: "T12_controlled_entity.js",
@@ -175,11 +177,12 @@
         f("entity_name", "机构名称", "text", { width: 180 }),
         f("control_basis", "关系依据", "select", {
           width: 130,
-          options: ["explicit_control", "indirect_control", "subsidiary", "direct_consolidation", "ultimate_consolidation"],
+          options: ["explicit_control", "indirect_control", "subsidiary", "ultimate_parent_undertaking", "direct_consolidation", "ultimate_consolidation"],
           valueLabels: {
             explicit_control: "明示控制",
             indirect_control: "间接控制",
             subsidiary: "申报列明下属",
+            ultimate_parent_undertaking: "财报披露最终母公司关系",
             direct_consolidation: "直接会计并表",
             ultimate_consolidation: "最终会计并表"
           }
@@ -187,13 +190,14 @@
         f("intermediate_controller", "中间控制者", "text", { width: 160 }),
         f("country", "所在国家或地区", "text", { width: 130 }),
         f("shareholding_ratio", "持股比例", "text", { width: 100 }),
+        f("statement_fiscal_period_end", "申报期末", "date", { width: 120 }),
         f("consolidation_report_date", "并表快照日", "date", { width: 120 }),
         f("consolidation_source_url", "并表原件", "url", { width: 140 }),
         f("business_description", "业务描述", "textarea", { width: 260, rows: 3 }),
         f("investment_time", "投资时间", "text", { width: 120 })
       ],
       columns: ["entity_name", "control_basis", "intermediate_controller", "country", "shareholding_ratio",
-        "consolidation_report_date", "consolidation_source_url", "business_description", "investment_time", "confidence", "source_url"]
+        "statement_fiscal_period_end", "consolidation_report_date", "consolidation_source_url", "business_description", "investment_time", "confidence", "source_url"]
     },
     {
       code: "T13", label: "客体管理基金", globalName: "ZGCLAB_INST_T13", file: "T13_fund.js", sourceLabel: "信息来源",
@@ -786,6 +790,11 @@
             var transactionLabel = transactionEvidence.kind === "completed share issuance and sale" ? "购股完成日" : "收购完成日";
             content = '<a href="' + esc(transactionEvidence.url) + '" target="_blank" rel="noopener noreferrer">' +
               esc(value) + '</a><br><small class="zga-muted">' + esc(transactionLabel) + '</small>';
+          }
+          var reportingSource = verified && key === "statement_fiscal_period_end" && entry.row.reporting_period_source_url;
+          if (value && validLink(reportingSource)) {
+            content = '<a href="' + esc(reportingSource) + '" target="_blank" rel="noopener noreferrer">' +
+              esc(value) + '</a>';
           }
           cells.push('<td>' + content + '</td>');
         });

@@ -47,8 +47,8 @@ DISPLAY_FIELDS = {
     "T08": "job_position job_content job_requirement location publish_date application_deadline",
     "T09": "asset_type asset_desc network_assets observed_date",
     "T10": "shareholder_name institution_nature business_description investment_preference other_summary shareholding shareholding_ratio investment_time tags",
-    "T11": "funder_name institution_nature business_description activity_preference other_summary funding_time funder_amount tags",
-    "T12": "entity_name control_basis intermediate_controller country shareholding_ratio consolidation_report_date consolidation_source_url business_description investment_time",
+    "T11": "funder_name award_program award_year institution_nature business_description activity_preference other_summary funding_time funder_amount tags",
+    "T12": "entity_name control_basis intermediate_controller country shareholding_ratio consolidation_report_date consolidation_source_url statement_fiscal_period_end business_description investment_time",
     "T13": ("fund_name funding_source investment_approver investment_preference portfolio_organizations "
             "fund_announced_date endowment_reporting_period_end"),
     "T14": "party_a party_b cooperation_status tags time_period",
@@ -252,6 +252,13 @@ def publication_row(row):
                     or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", public.get("investment_time", ""))):
                 raise ValueError("Transaction closing date is missing its exact source or basis")
             public["investment_time_evidence"] = {"kind": kind, "url": url}
+    if tab == "T12" and (reporting_end := public.get("statement_fiscal_period_end")):
+        sources = {url for cite in row["citations"]
+                   if cite.get("field_locations", {}).get("statement_fiscal_period_end")
+                   and (url := public_url(cite.get("url")))}
+        if len(sources) != 1 or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", reporting_end):
+            raise ValueError("Disclosed reporting period end has no unique public source")
+        public["reporting_period_source_url"], = sources
     return public
 
 
