@@ -951,6 +951,39 @@
       }).join("") + '</ol></details>';
   }
 
+  function historicalOwnershipSources(def, ktId, raw) {
+    var dataset = raw.ownership_disclosures;
+    var history = dataset && dataset.historical_affiliations && dataset.historical_affiliations[String(ktId)];
+    if (def.code !== "T12" || !history) return "";
+    var filing = history.filing;
+    var registry = history.registry;
+    if (!filing || !registry || filing.relation !== "direct_control" || registry.status !== "deregistered" ||
+        !validLink(filing.url) || !validLink(registry.search_url)) return "";
+    function datum(key, label, value) {
+      return '<li data-field="' + esc(key) + '">' + esc(label) + ' ' + esc(value) + '</li>';
+    }
+    function source(url, label) {
+      return '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(label) + '</a>';
+    }
+    return '<details class="zga-historical-ownership"><summary>历史产权与登记原始证据</summary>' +
+      '<p>财年申报与法人登记分别记录。当前业务关系以本栏目记录为准。</p>' +
+      '<ol><li><strong>IRS FY2025 申报</strong> ' + source(filing.url, "IRS 申报原件") + '<ul>' +
+      datum("issuer", "申报主体", filing.issuer) +
+      datum("reported_entity", "申报所列机构", filing.entity) +
+      datum("historical_relation", "申报所列关系", "直接控制") +
+      datum("period_end", "申报期末", filing.period_end) +
+      '</ul></li><li><strong>波兰 KRS 法人登记</strong> ' + source(registry.search_url, "官方 KRS 查询") + '<ul>' +
+      datum("registry_entity", "登记名称", registry.entity) +
+      datum("registry_number", "KRS 编号", registry.number) +
+      datum("registry_status", "登记状态", "已注销") +
+      datum("liquidation_registered", "清算登记日", registry.liquidation_registered) +
+      datum("removal_recorded", "注销登记日", registry.removal_recorded) +
+      datum("removal_effective", "注销生效日", registry.removal_effective) +
+      '</ul></li></ol></details>';
+  }
+
+
+
   function verificationPanel(def, ktId) {
     var review = verifiedCell(ktId, def.code);
     if (!review) return "";
@@ -1032,7 +1065,7 @@
       '<p><strong>' + esc(status) + '</strong> · 核验 ' + esc(review.verified) +
       ' 条 · 展示 ' + esc(review.shown) + ' 条 · 证据片段 ' + esc(review.passages) +
       ' 个 · 复核 ' + esc(review.reviewed) + ' 个</p>' + legal + gaps + intake + tables +
-      regulatorySources(def, ktId, raw) + '</aside>';
+      regulatorySources(def, ktId, raw) + historicalOwnershipSources(def, ktId, raw) + '</aside>';
   }
 
   function metaItem(label, value) {

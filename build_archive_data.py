@@ -388,6 +388,114 @@ def regulatory_source_rows(root, checksums, entry, approved_scope):
     return public
 
 
+ATLANTIC_REGISTRY_SCOPE = 1001190
+ATLANTIC_REGISTRY_NUMBER = "0000509895"
+ATLANTIC_FILING_KEY = f"atlantic-history:irs-schedule-r:2025-12-31:KRS:{ATLANTIC_REGISTRY_NUMBER}"
+ATLANTIC_REGISTRY_KEY = f"atlantic-history:polish-krs:{ATLANTIC_REGISTRY_NUMBER}:deregistration"
+ATLANTIC_FILING_URL = "https://apps.irs.gov/pub/epostcard/990/xml/2026/2026_TEOS_XML_10A.zip#202632869349302283_public.xml"
+ATLANTIC_REGISTRY_SOURCE = (
+    "https://api-krs.ms.gov.pl/api/krs/OdpisPelny/"
+    f"{ATLANTIC_REGISTRY_NUMBER}?rejestr=P&format=json"
+)
+KRS_SEARCH = "https://www.gov.pl/web/sprawiedliwosc/wyszukiwarka-krs1"
+
+
+def atlantic_history_panel(root, checksums, entry, approved_scope):
+    if ATLANTIC_REGISTRY_SCOPE not in approved_scope:
+        return {}
+    payload = authenticated_file(root, checksums, "raw-observations/ownership_disclosures.jsonl")
+    if digest(payload) != entry["jsonl_sha256"]:
+        raise ValueError("Historical ownership sources differ from their sealed table")
+    keys = (ATLANTIC_FILING_KEY, ATLANTIC_REGISTRY_KEY)
+    matched = {}
+    for line in payload.splitlines():
+        row = json.loads(line)
+        key = row["observation_key"]
+        if row["ktid"] != ATLANTIC_REGISTRY_SCOPE or key not in keys:
+            continue
+        if key in matched or "_target_tab" not in row or row["_target_tab"] is not None:
+            return {}
+        matched[key] = row
+    if set(matched) != set(keys):
+        return {}
+
+    filing, registry = (matched[key] for key in keys)
+    origins = (
+        (filing, ATLANTIC_FILING_URL, "sealed_original",
+         "enrichment:1001190:481b5f7b92d9b6d0dee624c1",
+         "de1dc00b87f4f54dca71613fc23db6c12971232c4baa285aed91d0517ee80dac"),
+        (registry, ATLANTIC_REGISTRY_SOURCE, "sealed_corporate_projection",
+         "enrichment:1001190:ece363fddb8bd1a570366a01",
+         "3e5077c122b18f62b9a4ba696ee260478dd5a8730d11cbad9f0fa168b4a36926"),
+    )
+    for observation, url, basis, source_id, original_sha in origins:
+        if (observation.get("source_url"), observation.get("hash_basis"),
+                observation.get("source_id"), observation.get("source_sha256"),
+                observation["values"].get("evidence_url")) != (url, basis, source_id, original_sha, url):
+            return {}
+    if registry.get("_audit", {}).get("extraction_method") != "polish_krs_corporate_lifecycle":
+        return {}
+
+    filing_values = filing["values"]
+    registry_values = registry["values"]
+    extra = registry.get("source_fields", {})
+    prior_name = filing_values.get("owned_entity_name")
+    if (not prior_name or extra.get("child_legal_name_prior_to_liquidation") != prior_name
+            or registry_values.get("company_registry_id") != ATLANTIC_REGISTRY_NUMBER
+            or filing_values.get("relation_type") != "direct_control"
+            or filing_values.get("role") != "historical_reporting_parent"
+            or extra.get("registry_status") != "deregistered"):
+        return {}
+    filing_fields = ("issuer_name", "owned_entity_name", "relation_type", "statement_fiscal_period_end")
+    for key in filing_fields:
+        ref = filing.get("field_evidence", {}).get(key, {})
+        if ref.get("locator_type") != "xml_xpath" or not ref.get("pointer") or not ref.get("source_literal"):
+            return {}
+
+    dates = ("liquidation_opening_registered_on", "deregistration_recorded_on", "deregistration_final_on")
+    registry_checks = [
+        (registry.get("field_evidence", {}), "owned_entity_name", "child_legal_name_in_liquidation",
+         registry_values.get("owned_entity_name")),
+        (registry.get("field_evidence", {}), "company_registry_id", "child_krs_number", ATLANTIC_REGISTRY_NUMBER),
+        *((registry.get("source_field_evidence", {}), key, key, extra.get(key))
+          for key in (*dates, "registry_status", "child_legal_name_prior_to_liquidation")),
+    ]
+    for evidence, key, located, value in registry_checks:
+        ref = evidence.get(key, {})
+        upstream = ref.get("upstream_field_references", ())
+        if (ref.get("locator_type") != "json_pointer" or ref.get("pointer") != f"/values/{located}"
+                or not value or ref.get("source_literal") != value or not isinstance(upstream, list)
+                or not any(
+                    isinstance(proof, dict) and proof.get("source_url") == ATLANTIC_REGISTRY_SOURCE
+                    and proof.get("source_id") == "official:krs:RejP:0000509895:extract-2026-11-04"
+                    and proof.get("source_sha256") == "ff520a75c9eade7e1428805d5be87ddbec93e8ebb93e2d4a597eca8e7250144a"
+                    for proof in upstream)):
+            return {}
+
+    period = filing_values.get("statement_fiscal_period_end")
+    ordered = (period, *(extra[key] for key in dates))
+    if not all(isinstance(item, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", item) for item in ordered):
+        return {}
+    try:
+        days = [datetime.strptime(item, "%Y-%m-%d").date() for item in ordered]
+    except ValueError:
+        return {}
+    if not all(first < later for first, later in zip(days, days[1:])):
+        return {}
+    issuer, reported, registered = (display_value(item) for item in (
+        filing_values.get("issuer_name"), prior_name, registry_values.get("owned_entity_name")))
+    if not issuer or not reported or not registered:
+        return {}
+    return {ATLANTIC_REGISTRY_SCOPE: {
+        "filing": {"issuer": issuer, "entity": reported, "relation": "direct_control", "period_end": period,
+                   "url": ATLANTIC_FILING_URL},
+        "registry": {"entity": registered, "number": ATLANTIC_REGISTRY_NUMBER, "status": "deregistered",
+                     "liquidation_registered": extra[dates[0]], "removal_recorded": extra[dates[1]],
+                     "removal_effective": extra[dates[2]], "search_url": KRS_SEARCH},
+    }}
+
+
+
 def source_tables(root, checksums, approved_scope, coverage):
     sources = {}
     for name, entry in coverage.get("source_tables", {}).items():
@@ -429,6 +537,10 @@ def source_tables(root, checksums, approved_scope, coverage):
         }
         if name == "regulatory_dispositions":
             sources[name]["facts"] = regulatory_source_rows(root, checksums, entry, approved_scope)
+        if name == "ownership_disclosures":
+            historical = atlantic_history_panel(root, checksums, entry, approved_scope)
+            if historical:
+                sources[name]["historical_affiliations"] = historical
     return sources
 
 
@@ -554,7 +666,7 @@ def statutory_control_for_row(row, public, links):
 
 
 
-T11_EVIDENCE_FIELDS = {"funder_amount", "assistance_purpose"}
+T11_EVIDENCE_FIELDS = {"funder_amount", "assistance_purpose", "award_year"}
 T11_EMPTY_IDENTITY = {"", "-", "--", "未知", "暂无数据", "未披露", "unknown", "n/a"}
 
 
