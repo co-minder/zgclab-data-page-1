@@ -26,8 +26,12 @@ FILES = {
     "T13": "fund", "T14": "cooperation", "T15": "conference",
 }
 RISK_FIELDS = "risk_point risk_desc risk_level discover_time"
+T01_REGISTRY_FIELDS = ("registration_number", "registry_first_filing_day", "charter_effective_day")
 DISPLAY_FIELDS = {
-    "T01": "kt_org_name kt_org_name_en kt_org_short_name kt_type kt_country kt_station kt_establish_time kt_superior_dept kt_website kt_profile details_tags",
+    "T01": (
+        "kt_org_name kt_org_name_en kt_org_short_name kt_type kt_country kt_station kt_establish_time "
+        "kt_superior_dept kt_website kt_profile details_tags " + " ".join(T01_REGISTRY_FIELDS)
+    ),
     "T02": RISK_FIELDS, "T03": RISK_FIELDS + " org_name relationship",
     "T04": RISK_FIELDS, "T05": RISK_FIELDS,
     "T06": "dept_name dept_manager dept_function tag parent_unit_name chart_as_of chart_period_label",
@@ -226,6 +230,21 @@ def source_tables(root, checksums, approved_scope, coverage):
     return sources
 
 
+def registry_source_links(receipts):
+    links = {}
+    for receipt in receipts:
+        if receipt["tab"] != "T01" or receipt["field"] not in T01_REGISTRY_FIELDS:
+            continue
+        by_field = links.setdefault(receipt["ktid"], {})
+        value_links = by_field.setdefault((receipt["field"], receipt["value"]), [])
+        for ref in receipt["evidence"]:
+            if ref.get("raw_table") == "statutory_entity_certifications":
+                url = public_url(ref.get("url"))
+                if url and url not in value_links:
+                    value_links.append(url)
+    return links
+
+
 def read_delivery(root, preview):
     manifest = json.loads((root / "delivery.json").read_bytes())
     sums = manifest["files"]
@@ -247,6 +266,7 @@ def read_delivery(root, preview):
 
     counts = Counter()
     published = {tab: [] for tab in FILES}
+    registry_links = registry_source_links(receipts)
     for row in delivery:
         kid, tab = row["ktid"], row["tab"]
         key = f"{kid}/{tab}"
@@ -257,6 +277,13 @@ def read_delivery(root, preview):
         counts[key] += 1
         projection = publication_row(row)
         if projection is not None:
+            if tab == "T01" and kid in registry_links:
+                links = list(dict.fromkeys(
+                    link for field in T01_REGISTRY_FIELDS
+                    for link in registry_links[kid].get((field, projection.get(field)), ())
+                ))
+                if links:
+                    projection["registry_source_urls"] = links
             published[tab].append(projection)
     for key, cell in cells.items():
         if count(cell["rows"]) != counts[key]:
@@ -342,6 +369,8 @@ def panel(cell, shown):
         result["applicability"] = {"reason":display_value(basis.get("reason")),
                                    "authority":display_value(basis.get("authority")),
                                    "source":public_url(basis.get("source_url"))}
+        if entity_source := public_url(basis.get("entity_source_url")):
+            result["applicability"]["entity_source"] = entity_source
     return result
 
 

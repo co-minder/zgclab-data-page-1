@@ -25,7 +25,8 @@
   /* 每张表底部公共字段：来源链接 + 置信度 */
   var COMMON_FIELDS = {
     confidence: { key: "confidence", label: "置信度", type: "select", options: ["高", "中", "低"], width: 90, common: true },
-    source_url: { key: "source_url", label: "来源链接", type: "url", width: 220, common: true }
+    source_url: { key: "source_url", label: "来源链接", type: "url", width: 220, common: true },
+    registry_source_urls: { key: "registry_source_urls", label: "登记与章程原件", type: "url", width: 205, common: true }
   };
 
   /* 15 个标签，顺序固定 T01 → T15；columns 严格按设计文档 5.3 */
@@ -40,12 +41,17 @@
         f("kt_country", "国家", "text", { width: 90 }),
         f("kt_station", "驻地", "text", { width: 110 }),
         f("kt_establish_time", "成立时间", "text", { width: 120 }),
+        f("registration_number", "法人登记编号", "text", { width: 120 }),
+        f("registry_first_filing_day", "首次登记日", "date", { width: 120 }),
+        f("charter_effective_day", "章程版本生效日", "date", { width: 132 }),
         f("kt_superior_dept", "上级机构", "text", { width: 180 }),
         f("kt_website", "官网", "url", { width: 200 }),
         f("kt_profile", "简介", "textarea", { width: 300, rows: 3 }),
         f("details_tags", "标签", "tags", { width: 180 })
       ],
-      columns: ["kt_org_name", "kt_org_name_en", "kt_org_short_name", "kt_type", "kt_country", "kt_station", "kt_establish_time", "kt_superior_dept", "kt_website", "kt_profile", "details_tags"]
+      columns: ["kt_org_name", "kt_org_name_en", "kt_org_short_name", "kt_type", "kt_country", "kt_station",
+        "kt_establish_time", "registration_number", "registry_first_filing_day", "charter_effective_day",
+        "registry_source_urls", "kt_superior_dept", "kt_website", "kt_profile", "details_tags"]
     },
     {
       code: "T02", label: "职能风险", globalName: "ZGCLAB_INST_T02", file: "T02_function_risk.js",
@@ -805,7 +811,9 @@
     var authority = validLink(applicability.source)
       ? ' <a href="' + esc(applicability.source) + '" target="_blank" rel="noopener noreferrer">' +
         esc(applicability.authority || "法定依据") + '</a>' : '';
-    var legal = applicability.reason ? '<p>' + esc(applicability.reason) + authority + '</p>' : '';
+    var entitySource = validLink(applicability.entity_source)
+      ? ' <a href="' + esc(applicability.entity_source) + '" target="_blank" rel="noopener noreferrer">法人登记原件</a>' : '';
+    var legal = applicability.reason ? '<p>' + esc(applicability.reason) + authority + entitySource + '</p>' : '';
     return '<aside class="zga-verification" aria-label="来源与核验">' +
       '<p><strong>' + esc(status) + '</strong> · 核验 ' + esc(review.verified) +
       ' 条 · 展示 ' + esc(review.shown) + ' 条 · 证据片段 ' + esc(review.passages) +
