@@ -828,6 +828,129 @@ def funding_field_sources(row, public, receipts):
 
 
 
+T14_PROJECT_METHOD = "verified_public_project_announcements_wave40"
+T14_PROJECT_COLUMNS = {
+    "party_a": "party_a_name", "party_b": "party_b_name",
+    "cooperation_status": "relationship_status", "source_url": "evidence_url",
+}
+
+
+def partnership_record_key(row):
+    if (record := row.get("rsi_record_identity")) is not None:
+        return funding_receipt_key(record)
+    fields = row["fields"]
+    def identity_value(value):
+        return " ".join(str(value or "").split()).casefold()
+
+    period = next((identity_value(fields.get(field))
+                   for field in ("time_period", "start_date", "source_url")
+                   if identity_value(fields.get(field)) not in T11_EMPTY_IDENTITY), "")
+    return row["ktid"], "T14", (identity_value(fields.get("party_a")), identity_value(fields.get("party_b")), period)
+
+
+def partnership_announcements(root, checksums, receipts):
+    """Bind public metadata to the accepted record identified by its typed field receipts."""
+    observations = {}
+    for receipt in receipts:
+        if receipt["tab"] != "T14" or receipt["field"] not in T14_PROJECT_COLUMNS:
+            continue
+        for ref in receipt["evidence"]:
+            observation_key = ref.get("observation_key")
+            if (ref.get("proof") == "typed_raw_observation" and ref.get("raw_table") == "collaborations"
+                    and isinstance(observation_key, str) and observation_key.startswith("public-project-announcement:")):
+                observations.setdefault((receipt["ktid"], observation_key), []).append((receipt, ref))
+    if not observations:
+        return {}
+    raw_path = "raw-observations/collaborations.jsonl"
+    raw_manifest = json.loads(authenticated_file(root, checksums, "raw-observations/manifest.json"))
+    payload = authenticated_file(root, checksums, raw_path)
+    if raw_manifest["tables"]["collaborations"]["jsonl_sha256"] != digest(payload):
+        raise ValueError("Project observations differ from the verified source table")
+
+    results = {}
+    for line in payload.splitlines():
+        raw = json.loads(line)
+        references = observations.pop((raw["ktid"], raw["observation_key"]), None)
+        if references is None:
+            continue
+        if raw.get("_target_tab") != "T14" or raw["_audit"].get("extraction_method") != T14_PROJECT_METHOD:
+            raise ValueError("Project metadata requires a verified announcement observation")
+        source = (raw["source_id"], raw["source_sha256"], raw["source_url"])
+        url = public_url(source[2])
+        if not url or url != source[2] or not SHA.fullmatch(source[1]):
+            raise ValueError("Project metadata has no public original")
+        values = {}
+        bound_refs = {}
+        keys = set()
+        for receipt, ref in references:
+            field = receipt["field"]
+            column = T14_PROJECT_COLUMNS[field]
+            field_proof = raw["field_evidence"][column]
+            if (field in values or receipt["value"] != raw["values"][column]
+                    or ref["raw_column"] != column
+                    or (ref["source_id"], ref["source_sha256"], ref["url"]) != source
+                    or ref["pointer"] != field_proof.get("pointer") or ref["quote"] != field_proof.get("quote")):
+                raise ValueError("Project observation did not reproduce the accepted field")
+            values[field] = receipt["value"]
+            bound_refs[field] = ref
+            keys.add(funding_receipt_key(receipt["record"]))
+        if len(keys) != 1 or set(values) != set(T14_PROJECT_COLUMNS):
+            raise ValueError("Project metadata has no single accepted partnership identity")
+        key, = keys
+        if key != partnership_record_key({"ktid": raw["ktid"], "fields": values}) or key in results:
+            raise ValueError("Project metadata is ambiguous for the accepted partnership")
+
+        extra = raw["source_fields"]
+        if extra.get("date_semantics") != "announcement_publication":
+            raise ValueError("Project announcement date has an unsupported meaning")
+        meta, links = {}, {}
+        for column, public_field in (("project_name", "project_name"), ("announced_day", "project_announced_day")):
+            value = extra.get(column)
+            if value is None and column == "project_name":
+                continue
+            proof = extra["field_evidence"][column]
+            pointer = proof.get("pointer")
+            if (not isinstance(value, str) or value != display_value(value)
+                    or (proof.get("source_id"), proof.get("source_sha256"), proof.get("source_url")) != source
+                    or not isinstance(pointer, str) or not pointer
+                    or not any(
+                        cite["source_id"] == source[0] and cite["url"] == url
+                        and cite["locator"] == pointer and cite["quote"] == proof.get("quote")
+                        for cite in raw["_citations"]
+                    )):
+                raise ValueError("Project metadata is missing its verified original locator")
+            if column == "announced_day":
+                if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+                    raise ValueError("Invalid project announcement date")
+                datetime.strptime(value, "%Y-%m-%d")
+            page = re.search(r"#page=([1-9]\d*);", pointer) if proof["locator_type"] == "pdf_line_range" else None
+            meta[public_field] = value
+            links[public_field] = f"{url}#page={page[1]}" if page else url
+        results[key] = (values, bound_refs, meta, links)
+    if observations:
+        raise ValueError("An accepted project announcement is missing its raw observation")
+    return results
+
+
+def add_partnership_announcement(row, projection, announcements):
+    key = partnership_record_key(row)
+    match = announcements.pop(key, None)
+    if match is None:
+        return
+    values, refs, metadata, links = match
+    if any(row["fields"].get(field) != value for field, value in values.items()) or any(
+        not any(
+            cite.get("source_id") == ref["source_id"] and cite.get("url") == ref["url"]
+            and cite.get("quote") == ref["quote"]
+            and cite.get("field_locations", {}).get(field) == ref["pointer"]
+            for cite in row["citations"]
+        ) for field, ref in refs.items()
+    ):
+        raise ValueError("Project metadata disagrees with the accepted partnership row")
+    projection.update(metadata)
+    projection.setdefault("field_source_urls", {}).update(links)
+
+
 def read_delivery(root, preview):
     manifest = json.loads((root / "delivery.json").read_bytes())
     sums = manifest["files"]
@@ -853,6 +976,7 @@ def read_delivery(root, preview):
     officer_links = officer_status_links(root, sums, receipts)
     control_links = statutory_control_links(root, sums, receipts)
     funders = funding_source_receipts(receipts)
+    announcements = partnership_announcements(root, sums, receipts)
     for row in delivery:
         kid, tab = row["ktid"], row["tab"]
         key = f"{kid}/{tab}"
@@ -863,6 +987,8 @@ def read_delivery(root, preview):
         counts[key] += 1
         projection = publication_row(row)
         if projection is not None:
+            if tab == "T14" and announcements:
+                add_partnership_announcement(row, projection, announcements)
             funding_links = funding_field_sources(row, projection, funders)
             if funding_links:
                 projection.setdefault("field_source_urls", {}).update(funding_links)
@@ -887,6 +1013,8 @@ def read_delivery(root, preview):
                 if matching:
                     projection["staff_status_evidence"] = matching[0]
             published[tab].append(projection)
+    if announcements:
+        raise ValueError("A project announcement has no matching published record")
     for key, cell in cells.items():
         if count(cell["rows"]) != counts[key]:
             raise ValueError("Coverage and accepted rows do not agree")

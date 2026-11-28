@@ -757,6 +757,7 @@
     for (var i = 0; i < def.fields.length; i++) {
       if (def.fields[i].key === key) return def.fields[i];
     }
+    if (def.code === "T14" && T14_ANNOUNCEMENT_FIELDS[key]) return T14_ANNOUNCEMENT_FIELDS[key];
     if (COMMON_FIELDS[key]) {
       if (key === "source_url" && def.sourceLabel) {
         return Object.assign({}, COMMON_FIELDS[key], { label: def.sourceLabel });
@@ -771,10 +772,19 @@
       '<button type="button" class="zga-link-btn zga-danger" data-act="delete-row" data-code="' + code + '" data-key="' + esc(key) + '">删除</button>';
   }
 
-  function detailColumns(def, verified) {
+  var T14_ANNOUNCEMENT_FIELDS = {
+    project_name: f("project_name", "项目名称", "text", { width: 200 }),
+    project_announced_day: f("project_announced_day", "公告日期", "date", { width: 112 })
+  };
+
+  function detailColumns(def, verified, rows) {
     var columns = verified && def.columns.indexOf("source_url") < 0
       ? def.columns.concat(["source_url"]) : def.columns;
-    return columns;
+    if (!verified || def.code !== "T14" || !rows || !rows.length) return columns;
+    var labels = Object.keys(T14_ANNOUNCEMENT_FIELDS).filter(function (key) {
+      return rows.some(function (row) { return row[key] && row.field_source_urls && validLink(row.field_source_urls[key]); });
+    });
+    return labels.length ? columns.slice(0, 2).concat(labels, columns.slice(2)) : columns;
   }
 
   function renderField(def, row, key, verified) {
@@ -858,7 +868,7 @@
   }
 
   function recordFields(def, row, verified) {
-    var columns = detailColumns(def, verified).slice();
+    var columns = detailColumns(def, verified, [row]).slice();
     def.fields.forEach(function (field) {
       if (columns.indexOf(field.key) < 0) columns.push(field.key);
     });
@@ -881,7 +891,7 @@
         recordFields(def, entry.row, verified) +
         '<div class="zga-record-actions">' + rowOps(def.code, entry.key) + '</div></article>';
     }
-    var columns = detailColumns(def, verified);
+    var columns = detailColumns(def, verified, pageData.items.map(function (entry) { return entry.row; }));
     var widths = [106];
     var heads = ['<th scope="col" role="columnheader" class="zga-record-action">记录</th>'];
     columns.forEach(function (key) {
