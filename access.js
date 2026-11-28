@@ -43,10 +43,11 @@
     return decoder.decode(await new Response(stream).arrayBuffer());
   }
 
-  function loadScript(path) {
+  function loadScript(path, preparedSource) {
     path = path.split("?")[0];
     if (!loaded.has(path)) {
-      const promise = decrypt(path).then((source) => new Promise((resolve, reject) => {
+      const sourcePromise = preparedSource === undefined ? decrypt(path) : Promise.resolve(preparedSource);
+      const promise = sourcePromise.then((source) => new Promise((resolve, reject) => {
         const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
         const tag = document.createElement("script");
         tag.src = url;
@@ -62,23 +63,26 @@
   async function mount(shell, password) {
     const stylesheets = ["styles.css", "projects.css", "research.css", "assistant.css"];
     if (manifest.assets["admin/admin.css"]) stylesheets.push("admin/admin.css");
-    const css = (await Promise.all(stylesheets.map(decrypt))).join("\n");
-    // Load the small startup assets before replacing the login screen.
-    await loadScript("data/meta.js");
-    await loadScript("core.js");
-    await loadScript("query.js");
-    await loadScript("explorer.js");
-    await loadScript("tools.js");
-    await loadScript("service-config.js");
-    await loadScript("service-client.js");
-    window.ZGCLAB_SERVICE_CLIENT.setPassword(password);
-    password = "";
-    await loadScript("projects.js");
-    await loadScript("research.js");
-    await loadScript("assistant.js");
-    await loadScript("systems/echarts.min.js");
-    await loadScript("systems/systems.js");
-    const appSource = await decrypt("app.js");
+    const startupScripts = [
+      "data/meta.js", "core.js", "query.js", "explorer.js", "tools.js",
+      "service-config.js", "service-client.js", "projects.js", "research.js",
+      "assistant.js", "systems/echarts.min.js", "systems/systems.js",
+    ];
+    // The shell has authenticated the password. Fetch and decrypt startup assets in
+    // parallel, then execute scripts in their original dependency order.
+    const [styles, scripts, appSource] = await Promise.all([
+      Promise.all(stylesheets.map(decrypt)),
+      Promise.all(startupScripts.map(decrypt)),
+      decrypt("app.js"),
+    ]);
+    const css = styles.join("\n");
+    for (const [index, path] of startupScripts.entries()) {
+      await loadScript(path, scripts[index]);
+      if (path === "service-client.js") {
+        window.ZGCLAB_SERVICE_CLIENT.setPassword(password);
+        password = "";
+      }
+    }
     const parsed = new DOMParser().parseFromString(shell, "text/html");
     parsed.querySelectorAll("script,noscript").forEach((tag) => tag.remove());
     const style = document.createElement("style");
@@ -86,7 +90,7 @@
     document.head.appendChild(style);
     document.body.replaceChildren(...[...parsed.body.childNodes].map((node) => document.importNode(node, true)));
     shellMounted = true;
-    window.ZGCLAB_LOADER = loadScript;
+    window.ZGCLAB_LOADER = (path) => loadScript(path);
     const lock = document.createElement("button");
     lock.className = "btn access-lock-button";
     lock.id = "lockSession";

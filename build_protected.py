@@ -96,9 +96,12 @@ def main() -> None:
     }
     name = "manifest-" + manifest["version"] + ".json"
     (output / name).write_text(json.dumps(manifest, separators=(",", ":")))
-    for asset in ["access.js", "access.css", "favicon.svg"]:
-        (output / asset).write_bytes((HERE / asset).read_bytes())
-    gate = (HERE / "access.html").read_text().replace("ACCESS_MANIFEST", name).replace("ACCESS_VERSION", manifest["version"])
+    gate_assets = {name: (HERE / name).read_bytes() for name in ("access.js", "access.css")}
+    for asset, content in gate_assets.items():
+        (output / asset).write_bytes(content)
+    (output / "favicon.svg").write_bytes((HERE / "favicon.svg").read_bytes())
+    gate_version = hashlib.sha256(gate_assets["access.js"] + gate_assets["access.css"]).hexdigest()[:20]
+    gate = (HERE / "access.html").read_text().replace("ACCESS_MANIFEST", name).replace("ACCESS_VERSION", gate_version)
     (output / "index.html").write_text(gate)
     (output / ".nojekyll").touch()
     print(json.dumps({"out": str(output), "version": manifest["version"], "encrypted_assets": len(assets), "reused_assets": reused, "encrypted_mb": round(total_bytes / 1024 / 1024, 2)}, ensure_ascii=False))
