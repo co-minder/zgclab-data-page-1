@@ -57,8 +57,8 @@ DISPLAY_FIELDS = {
     "T15": "conference_name conference_type organization_roles topic start_date end_date location organizers participant_organizations participants",
 }
 PUBLIC_FIELD_SOURCE_FIELDS = {
-    "T06": ("dept_name_en",),
-    "T08": ("location", "job_requirement", "org_name", "accessed_date"),
+    "T06": ("dept_name_en", "dept_function"),
+    "T08": ("location", "job_requirement", "org_name", "publish_date", "accessed_date"),
     "T10": ("ownership_structure_as_of",),
     "T12": ("control_basis", "shareholding_ratio", "ownership_structure_as_of"),
     "T07": ("appointment_announced_day", "appointment_effective_day", "staff_status", "current_org"),
@@ -195,6 +195,9 @@ def publication_row(row):
             field == "network_assets" and isinstance(value, str) and "://" in value
         ):
             value = public_url(value)
+        elif tab == "T08" and field == "job_requirement" and isinstance(value, str) and "\n" in value:
+            lines = display_value(value.splitlines())
+            value = "\n".join(lines) if lines else None
         else:
             value = display_value(value)
         if value is not None:
