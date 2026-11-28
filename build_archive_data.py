@@ -1132,6 +1132,132 @@ def panel(cell, shown):
     return result
 
 
+LINEAGE_SCHEMA = "zgclab.archive-source-field-lineage.v1"
+LINEAGE_DATASETS = {
+    "reviewed_clue": "历史线索", "reviewed_news": "新闻舆情", "reviewed_social": "社交媒体",
+    "institution": "机构与官方账号", "recruitment": "招聘", "ownership_disclosure": "股权披露",
+    "funding_and_funds": "资助与基金", "event": "会议活动", "project_and_publication": "项目与出版",
+    "policy_and_risk": "政策与风险",
+}
+LINEAGE_METHODS = {"exact_source_id", "exact_staged_passage_parent", "exact_registered_original_locator"}
+LINEAGE_REASONS = {
+    "missing_source_id", "source_not_registered", "source_institution_mismatch", "source_url_mismatch",
+    "source_digest_mismatch", "ambiguous_registered_dataset", "ambiguous_registered_original",
+    "typed_field_not_in_signed_mapping",
+}
+LINEAGE_POPULATION = set("""
+    distinct_source_ids institutions populated_published_field_values published_business_rows
+    published_field_values_without_receipt receipt_references registered_intake_rows resolved_references
+    source_ids_in_multiple_datasets tracked_field_values tracked_values_supported_by_multiple_datasets
+    tracked_values_with_any_unresolved_reference tracked_values_with_no_resolved_reference
+    tracked_values_with_registered_evidence unresolved_references
+""".split())
+
+
+def lineage_keys(value, expected):
+    if not isinstance(value, dict) or set(value) != expected:
+        raise ValueError("Invalid field lineage schema")
+
+
+def lineage_counts(value, allowed):
+    if not isinstance(value, dict) or set(value) - allowed:
+        raise ValueError("Invalid field lineage count categories")
+    return {key: count(n) for key, n in value.items()}
+
+
+def verified_source_field_lineage(lineage, root, approved_scope, sources, delivery_bytes):
+    """Accept aggregate counts and known business field names bound to the verified release."""
+    lineage_keys(lineage, {
+        "schema", "delivery_sha256", "field_evidence_sha256", "population", "datasets",
+        "resolved_references_by_method", "unresolved_references_by_reason", "unresolved_references_by_tab",
+    })
+    manifest = json.loads(delivery_bytes)
+    field_hash = manifest["files"]["field-evidence.json"]
+    if (lineage["schema"] != LINEAGE_SCHEMA or lineage["delivery_sha256"] != digest(delivery_bytes)
+            or lineage["field_evidence_sha256"] != field_hash):
+        raise ValueError("Field lineage references a different verified release")
+    receipts = json.loads(authenticated_file(root, manifest["files"], "field-evidence.json"))
+    receipt_fields = {tab: Counter() for tab in FILES}
+    for receipt in receipts:
+        receipt_fields[receipt["tab"]][receipt["field"]] += 1
+    lineage_keys(lineage["population"], LINEAGE_POPULATION)
+    pop = lineage_counts(lineage["population"], LINEAGE_POPULATION)
+    methods = lineage_counts(lineage["resolved_references_by_method"], LINEAGE_METHODS)
+    reasons = lineage_counts(lineage["unresolved_references_by_reason"], LINEAGE_REASONS)
+    by_tab = lineage["unresolved_references_by_tab"]
+    lineage_keys(by_tab, set(FILES))
+    by_tab = {tab: lineage_counts(values, LINEAGE_REASONS) for tab, values in by_tab.items()}
+    reason_totals = Counter()
+    for values in by_tab.values():
+        reason_totals.update(values)
+    if (reason_totals != Counter(reasons) or pop["institutions"] != len(approved_scope)
+            or pop["published_business_rows"] != manifest["rows"]
+            or pop["tracked_field_values"] != len(receipts)
+            or pop["receipt_references"] != sum(len(receipt["evidence"]) for receipt in receipts)
+            or pop["resolved_references"] != sum(methods.values())
+            or pop["unresolved_references"] != sum(reasons.values())
+            or pop["receipt_references"] != pop["resolved_references"] + pop["unresolved_references"]
+            or pop["tracked_field_values"] != (pop["tracked_values_with_registered_evidence"]
+                                              + pop["tracked_values_with_no_resolved_reference"])
+            or pop["populated_published_field_values"] != (pop["tracked_field_values"]
+                                                         + pop["published_field_values_without_receipt"])
+            or pop["distinct_source_ids"] > pop["registered_intake_rows"]
+            or pop["source_ids_in_multiple_datasets"] > pop["distinct_source_ids"]
+            or pop["tracked_values_supported_by_multiple_datasets"] > pop["tracked_values_with_registered_evidence"]
+            or pop["tracked_values_with_any_unresolved_reference"] > min(pop["tracked_field_values"], pop["unresolved_references"])):
+        raise ValueError("Field lineage totals differ from the verified archive")
+
+    datasets = lineage["datasets"]
+    if not isinstance(datasets, list) or len(datasets) != len(LINEAGE_DATASETS):
+        raise ValueError("Field lineage does not cover the archive source groups")
+    seen_datasets = set()
+    ref_total = 0
+    rows_total = 0
+    fields_total = 0
+    for item in datasets:
+        lineage_keys(item, {"dataset", "label", "registered_rows", "supported_tabs", "supported_field_values", "tabs"})
+        dataset = item["dataset"]
+        if (dataset in seen_datasets or dataset not in LINEAGE_DATASETS
+                or item["label"] != LINEAGE_DATASETS[dataset]
+                or count(item["registered_rows"]) != sources[dataset]["rows"]):
+            raise ValueError("Invalid field lineage source group")
+        seen_datasets.add(dataset)
+        rows_total += item["registered_rows"]
+        tabs = item["tabs"]
+        if not isinstance(tabs, list) or len(tabs) != len(FILES):
+            raise ValueError("Field lineage does not cover all delivery tabs")
+        seen_tabs = set()
+        tab_support = 0
+        fields = 0
+        for entry in tabs:
+            lineage_keys(entry, {"tab", "field_values", "distinct_field_names", "field_names", "resolved_references"})
+            tab = entry["tab"]
+            names = entry["field_names"]
+            field_count = count(entry["field_values"])
+            refs = count(entry["resolved_references"])
+            if (tab in seen_tabs or tab not in FILES or not isinstance(names, list)
+                    or any(not isinstance(name, str) or not SAFE_NAME.fullmatch(name)
+                           or name not in receipt_fields[tab] for name in names)
+                    or len(set(names)) != len(names) or len(names) != count(entry["distinct_field_names"])
+                    or bool(names) != bool(field_count) or not len(names) <= field_count <= refs
+                    or bool(refs) != bool(field_count)
+                    or field_count > sum(receipt_fields[tab][name] for name in names)):
+                raise ValueError("Invalid field lineage tab statistics")
+            seen_tabs.add(tab)
+            fields += field_count
+            tab_support += bool(field_count)
+            ref_total += refs
+        if fields != count(item["supported_field_values"]) or tab_support != count(item["supported_tabs"]):
+            raise ValueError("Invalid field lineage source totals")
+        fields_total += fields
+    supported = pop["tracked_values_with_registered_evidence"]
+    overlap = pop["tracked_values_supported_by_multiple_datasets"]
+    if (rows_total != pop["registered_intake_rows"] or ref_total != pop["resolved_references"]
+            or not supported + overlap <= fields_total <= supported + (len(datasets) - 1) * overlap):
+        raise ValueError("Field lineage source totals differ from the verified archive")
+    return lineage
+
+
 def verified_rsi_progress(path, root, approved_scope, cells, sources):
     progress = json.loads(path.read_bytes())
     delivery_bytes = (root / "delivery.json").read_bytes()
@@ -1189,7 +1315,12 @@ def build(root, baseline, output, preview=False, rsi_progress=None):
     summary = {"institutions": {}, "source_tables": sources,
                "collection_checklist": collection_checklist(root, approved_scope)}
     if rsi_progress is not None:
-        summary["rsi_progress"] = verified_rsi_progress(rsi_progress, root, approved_scope, cells, sources)
+        progress = verified_rsi_progress(rsi_progress, root, approved_scope, cells, sources)
+        if (lineage := progress.pop("source_field_lineage", None)) is not None:
+            summary["source_field_lineage"] = verified_source_field_lineage(
+                lineage, root, approved_scope, sources, (root / "delivery.json").read_bytes()
+            )
+        summary["rsi_progress"] = progress
     files = {}
     visible_tabs = Counter()
     for tab, name in FILES.items():

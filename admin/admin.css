@@ -839,6 +839,43 @@
 .admin-app .zga-rsi-documents small {
   color: var(--zga-muted);
 }
+.admin-app .zga-rsi-lineage-metrics {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.admin-app .zga-rsi-lineage-source summary span {
+  margin-left: 6px;
+  color: var(--zga-muted);
+}
+.admin-app .zga-rsi-lineage-source > .zga-rsi-empty {
+  margin-left: 14px;
+}
+.admin-app .zga-rsi-lineage-tabs,
+.admin-app .zga-rsi-lineage-fields {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.admin-app .zga-rsi-lineage-tabs > li {
+  padding: 8px 0;
+  border-top: 1px solid var(--zga-line-soft);
+}
+.admin-app .zga-rsi-lineage-tab,
+.admin-app .zga-rsi-lineage-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.admin-app .zga-rsi-lineage-tab span,
+.admin-app .zga-rsi-lineage-fields code {
+  color: var(--zga-muted);
+}
+.admin-app .zga-rsi-lineage-fields {
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+.admin-app .zga-rsi-lineage-other > details {
+  margin-left: 14px;
+}
 @media (max-width: 640px) {
   .admin-app .zga-rsi-section { padding: 12px; }
   .admin-app .zga-rsi-chain { grid-template-columns: 1fr; }

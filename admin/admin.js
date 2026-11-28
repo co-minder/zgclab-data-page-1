@@ -1406,6 +1406,54 @@
       "同一个岗位缺多个字段时分别统计。") : "";
   }
 
+  function rsiLineageDataset(dataset) {
+    if (!Object.prototype.hasOwnProperty.call(RSI_SOURCE_LABELS, dataset.dataset)) return "";
+    var rows = (dataset.tabs || []).filter(function (entry) {
+      return TAB_BY_CODE[entry.tab] && entry.field_values > 0;
+    }).map(function (entry) {
+      var tab = TAB_BY_CODE[entry.tab];
+      var names = (entry.field_names || []).map(function (name) {
+        var field = tab.fields.find(function (item) { return item.key === name; });
+        return '<li>' + (field ? esc(field.label) + ' ' : '') + '<code>' + esc(name) + '</code></li>';
+      });
+      return '<li><div class="zga-rsi-lineage-tab"><strong>' + esc(tab.code + " " + tab.label) +
+        '</strong><span>' + rsiNumber(entry.field_values) + ' 个字段值 · ' +
+        rsiNumber(entry.distinct_field_names) + ' 种字段</span></div>' +
+        '<ul class="zga-rsi-lineage-fields">' + names.join("") + '</ul></li>';
+    });
+    var detail = rows.length ? '<ul class="zga-rsi-lineage-tabs">' + rows.join("") + '</ul>'
+      : '<p class="zga-rsi-empty">暂未关联到已有凭据的交付字段。</p>';
+    return '<details class="zga-rsi-lineage-source"><summary><strong>' +
+      esc(RSI_SOURCE_LABELS[dataset.dataset]) + '</strong> <span>' +
+      rsiNumber(dataset.registered_rows) + ' 条归档记录 · 支持 ' +
+      rsiNumber(dataset.supported_field_values) + ' 个字段值</span></summary>' + detail + '</details>';
+  }
+
+  function rsiSourceFieldLineage(lineage) {
+    if (!lineage || lineage.schema !== "zgclab.archive-source-field-lineage.v1" ||
+        !Array.isArray(lineage.datasets) || !lineage.datasets.length || !lineage.population) return "";
+    var pop = lineage.population;
+    var totals = [
+      ["已关联归档来源的字段值", pop.tracked_values_with_registered_evidence],
+      ["暂无字段级凭据的字段值", pop.published_field_values_without_receipt],
+      ["未定位到归档的凭据引用", pop.unresolved_references]
+    ];
+    var counts = '<dl class="zga-rsi-metrics zga-rsi-lineage-metrics">' + totals.map(function (item) {
+      return '<div><dt>' + esc(item[0]) + '</dt><dd>' + rsiNumber(item[1]) + '</dd></div>';
+    }).join("") + '</dl>';
+    var legacy = ["reviewed_clue", "reviewed_news", "reviewed_social"].map(function (key) {
+      return lineage.datasets.find(function (item) { return item.dataset === key; });
+    }).filter(Boolean).map(rsiLineageDataset);
+    var other = lineage.datasets.filter(function (item) {
+      return !["reviewed_clue", "reviewed_news", "reviewed_social"].includes(item.dataset);
+    }).map(rsiLineageDataset).filter(Boolean);
+    var archiveDetails = other.length ? '<details class="zga-rsi-lineage-other"><summary>其他 ' +
+      rsiNumber(other.length) + ' 类归档来源</summary>' + other.join("") + '</details>' : "";
+    return rsiSection("rsi-source-field-lineage", "来源支持了哪些交付字段", counts +
+      legacy.join("") + archiveDetails,
+      "按栏目查看各类来源支持了哪些字段。一个字段值可由多类来源支持，各类计数可能重叠。");
+  }
+
   function rsiPlannedSources(plans) {
     if (!plans.length) return "";
     var rows = plans.map(function (item) {
@@ -1468,6 +1516,7 @@
       rsiTable("各交付栏覆盖", coverageHeadings, tabRows),
       "覆盖按机构 × 栏目计。重点字段齐要求该栏每条记录的重点字段均有值。" +
       (showGaps ? " 共 " + rsiNumber(total.gaps) + " 个机构 × 栏目 × 字段待补。" : ""));
+    html += rsiSourceFieldLineage(snapshot.source_field_lineage);
     html += rsiLatestRound(rounds[rounds.length - 1], labels);
     html += rsiRoundHistory(rounds, ids.length * TABS.length);
     html += rsiCollectionMatrix(progress.collection_by_institution || {}, ids,
