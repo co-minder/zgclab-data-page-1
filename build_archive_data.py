@@ -280,7 +280,7 @@ def baseline_rows(path, tab):
 
 CHECKLIST_STATUS = {
     "admitted_source_present", "verified_visual_source_present", "awaiting_capture",
-    "awaiting_source_discovery", "awaiting_visual_review", "capture_unusable",
+    "awaiting_alternative_source", "awaiting_source_discovery", "awaiting_visual_review", "capture_unusable",
     "discovery_context_only", "not_applicable",
 }
 

@@ -748,6 +748,7 @@
       admitted_source_present: "有已归档原件",
       verified_visual_source_present: "图版已核验",
       awaiting_capture: "有入口，待采集",
+      awaiting_alternative_source: "原入口访问受限，待补替代原件",
       awaiting_source_discovery: "待发现来源",
       awaiting_visual_review: "已归档，待读图",
       capture_unusable: "抓取结果不可用",
