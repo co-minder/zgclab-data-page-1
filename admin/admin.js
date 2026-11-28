@@ -748,12 +748,106 @@
       '<button type="button" class="zga-link-btn zga-danger" data-act="delete-row" data-code="' + code + '" data-key="' + esc(key) + '">删除</button>';
   }
 
-  function buildDetailTable(def, pageData) {
-    var verified = verifiedCell(currentKtId, def.code);
+  function detailColumns(def, verified) {
     var columns = verified && def.columns.indexOf("source_url") < 0
       ? def.columns.concat(["source_url"]) : def.columns;
-    var widths = [56];
-    var heads = ['<th class="zga-seq">序号</th>'];
+    return columns;
+  }
+
+  function renderField(def, row, key, verified) {
+    var value = row[key];
+    if (key === "source_url" && (verified || value == null) && row.source_urls) value = row.source_urls;
+    var content = cellHtml(value, resolveField(def, key));
+    if (verified && key === "kt_establish_time" && value && validLink(row.founding_source_url)) {
+      content = '<a href="' + esc(row.founding_source_url) + '" target="_blank" rel="noopener noreferrer">' +
+        esc(value) + '</a>';
+    }
+    var headEvidence = verified && key === "dept_manager" && row.dept_manager_evidence;
+    if (headEvidence && value && validLink(headEvidence.url)) {
+      var dateLabel = headEvidence.meaning === "issuer_explicit_as_of" ? "年报名录时点" : "官方目录观察日";
+      content = '<a href="' + esc(headEvidence.url) + '" target="_blank" rel="noopener noreferrer" title="' +
+        esc(headEvidence.role) + '">' + esc(value) + '</a><br><small class="zga-muted">' +
+        esc(dateLabel + " " + headEvidence.day) + '</small>';
+    }
+    var fieldSource = verified && row.field_source_urls && row.field_source_urls[key];
+    if (value && validLink(fieldSource)) {
+      content = '<a href="' + esc(fieldSource) + '" target="_blank" rel="noopener noreferrer">' +
+        esc(value) + '</a>';
+    }
+    var statusEvidence = verified && key === "staff_status" && row.staff_status_evidence;
+    if (statusEvidence && validLink(statusEvidence.url)) {
+      var former = statusEvidence.status === "former";
+      var statusLabel = former ? "离任" : "官网列为现职";
+      var dayLabel = former ? "生效日" : "观察日";
+      content = '<a href="' + esc(statusEvidence.url) + '" target="_blank" rel="noopener noreferrer">' +
+        esc(statusLabel) + '</a><br><small class="zga-muted">' +
+        esc(dayLabel + " " + statusEvidence.day) + '</small>';
+    }
+    var eventEvidence = verified && row.event_field_evidence && row.event_field_evidence[key];
+    if (eventEvidence && value && validLink(eventEvidence.url)) {
+      var eventLabel = {
+        actual_proceeding_close_day: "正式纪要",
+        official_calendar_scheduled_local_start_day: "日程排期",
+        official_calendar_scheduled_local_end_day: "日程排期",
+        confirmed_issuer_speaker: "会议发言纪要",
+        past_tense_institutional_cohost: "会后记录",
+        organizer_identified_by_scheduled_calendar: "官方排期",
+        actual_opening_day: "开会记录",
+        hearing_subcommittee_of_the_house: "听证主办方",
+        past_tense_speaking_attested_by_speaker_org: "机构会后报道",
+        witness_speaking_in_proceedings: "正式听证记录",
+        meeting_held_day_from_filed_item_5_07: "股东会实际召开日",
+        corporate_issuer_named_in_its_held_stockholders_meeting: "正式会后披露",
+        convener_of_its_own_annual_stockholders_meeting: "正式会后披露"
+      }[eventEvidence.kind];
+      content = '<a href="' + esc(eventEvidence.url) + '" target="_blank" rel="noopener noreferrer">' +
+        esc(value) + '</a><br><small class="zga-muted">' + esc(eventLabel) + '</small>';
+    }
+    var transactionEvidence = verified && key === "investment_time" && row.investment_time_evidence;
+    if (transactionEvidence && value && validLink(transactionEvidence.url)) {
+      var transactionLabel = transactionEvidence.kind === "completed share issuance and sale" ? "购股完成日" : "收购完成日";
+      content = '<a href="' + esc(transactionEvidence.url) + '" target="_blank" rel="noopener noreferrer">' +
+        esc(value) + '</a><br><small class="zga-muted">' + esc(transactionLabel) + '</small>';
+    }
+    var dateSourceField = {
+      statement_fiscal_period_end: "reporting_period_source_url",
+      financial_separation_day: "financial_separation_source_url"
+    }[key];
+    var dateSource = verified && dateSourceField && row[dateSourceField];
+    if (value && validLink(dateSource)) {
+      content = '<a href="' + esc(dateSource) + '" target="_blank" rel="noopener noreferrer">' +
+        esc(value) + '</a>';
+    }
+    return content;
+  }
+
+  function recordFields(def, row, verified) {
+    var columns = detailColumns(def, verified).slice();
+    def.fields.forEach(function (field) {
+      if (columns.indexOf(field.key) < 0) columns.push(field.key);
+    });
+    ["confidence", "source_url", "registry_source_urls"].forEach(function (key) {
+      if (columns.indexOf(key) < 0 && (row[key] != null || key === "source_url" && row.source_urls)) {
+        columns.push(key);
+      }
+    });
+    return '<dl class="zga-record-fields">' + columns.map(function (key) {
+      return '<div class="zga-record-field" data-field="' + esc(key) + '"><dt>' +
+        esc(resolveField(def, key).label) + '</dt><dd>' + renderField(def, row, key, verified) + '</dd></div>';
+    }).join("") + '</dl>';
+  }
+
+  function buildDetailTable(def, pageData) {
+    var verified = verifiedCell(currentKtId, def.code);
+    if (pageData.total === 1 && pageData.items.length === 1) {
+      var entry = pageData.items[0];
+      return '<article class="zga-record-card" aria-label="' + esc(def.label + "记录详情") + '">' +
+        recordFields(def, entry.row, verified) +
+        '<div class="zga-record-actions">' + rowOps(def.code, entry.key) + '</div></article>';
+    }
+    var columns = detailColumns(def, verified);
+    var widths = [106];
+    var heads = ['<th scope="col" class="zga-record-action">记录</th>'];
     columns.forEach(function (key) {
       var field = resolveField(def, key);
       widths.push(field.width || 160);
@@ -769,78 +863,18 @@
     } else {
       pageData.items.forEach(function (entry, idx) {
         var seq = (pageData.page - 1) * PAGE_SIZE + idx + 1;
-        var cells = ['<td class="zga-seq">' + seq + '</td>'];
+        var cells = ['<td class="zga-record-action"><div class="zga-record-action-inner">' +
+          '<span class="zga-seq">' + seq + '</span><button type="button" class="zga-btn zga-btn-sm zga-record-expand" ' +
+          'data-act="expand-row" data-code="' + def.code + '" data-key="' + esc(entry.key) +
+          '" aria-label="展开第 ' + seq + ' 条记录">展开</button></div></td>'];
         columns.forEach(function (key) {
-          var value = entry.row[key];
-          if (key === "source_url" && (verified || value == null) && entry.row.source_urls) value = entry.row.source_urls;
-          var content = cellHtml(value, resolveField(def, key));
-          if (verified && key === "kt_establish_time" && value && validLink(entry.row.founding_source_url)) {
-            content = '<a href="' + esc(entry.row.founding_source_url) + '" target="_blank" rel="noopener noreferrer">' +
-              esc(value) + '</a>';
-          }
-          var headEvidence = verified && key === "dept_manager" && entry.row.dept_manager_evidence;
-          if (headEvidence && value && validLink(headEvidence.url)) {
-            var dateLabel = headEvidence.meaning === "issuer_explicit_as_of" ? "年报名录时点" : "官方目录观察日";
-            content = '<a href="' + esc(headEvidence.url) + '" target="_blank" rel="noopener noreferrer" title="' +
-              esc(headEvidence.role) + '">' + esc(value) + '</a><br><small class="zga-muted">' +
-              esc(dateLabel + " " + headEvidence.day) + '</small>';
-          }
-          var fieldSource = verified && entry.row.field_source_urls && entry.row.field_source_urls[key];
-          if (value && validLink(fieldSource)) {
-            content = '<a href="' + esc(fieldSource) + '" target="_blank" rel="noopener noreferrer">' +
-              esc(value) + '</a>';
-          }
-          var statusEvidence = verified && key === "staff_status" && entry.row.staff_status_evidence;
-          if (statusEvidence && validLink(statusEvidence.url)) {
-            var former = statusEvidence.status === "former";
-            var statusLabel = former ? "离任" : "官网列为现职";
-            var dayLabel = former ? "生效日" : "观察日";
-            content = '<a href="' + esc(statusEvidence.url) + '" target="_blank" rel="noopener noreferrer">' +
-              esc(statusLabel) + '</a><br><small class="zga-muted">' +
-              esc(dayLabel + " " + statusEvidence.day) + '</small>';
-          }
-          var eventEvidence = verified && entry.row.event_field_evidence && entry.row.event_field_evidence[key];
-          if (eventEvidence && value && validLink(eventEvidence.url)) {
-            var eventLabel = {
-              actual_proceeding_close_day: "正式纪要",
-              official_calendar_scheduled_local_start_day: "日程排期",
-              official_calendar_scheduled_local_end_day: "日程排期",
-              confirmed_issuer_speaker: "会议发言纪要",
-              past_tense_institutional_cohost: "会后记录",
-              organizer_identified_by_scheduled_calendar: "官方排期",
-              actual_opening_day: "开会记录",
-              hearing_subcommittee_of_the_house: "听证主办方",
-              past_tense_speaking_attested_by_speaker_org: "机构会后报道",
-              witness_speaking_in_proceedings: "正式听证记录",
-              meeting_held_day_from_filed_item_5_07: "股东会实际召开日",
-              corporate_issuer_named_in_its_held_stockholders_meeting: "正式会后披露",
-              convener_of_its_own_annual_stockholders_meeting: "正式会后披露"
-            }[eventEvidence.kind];
-            content = '<a href="' + esc(eventEvidence.url) + '" target="_blank" rel="noopener noreferrer">' +
-              esc(value) + '</a><br><small class="zga-muted">' + esc(eventLabel) + '</small>';
-          }
-          var transactionEvidence = verified && key === "investment_time" && entry.row.investment_time_evidence;
-          if (transactionEvidence && value && validLink(transactionEvidence.url)) {
-            var transactionLabel = transactionEvidence.kind === "completed share issuance and sale" ? "购股完成日" : "收购完成日";
-            content = '<a href="' + esc(transactionEvidence.url) + '" target="_blank" rel="noopener noreferrer">' +
-              esc(value) + '</a><br><small class="zga-muted">' + esc(transactionLabel) + '</small>';
-          }
-          var dateSourceField = {
-            statement_fiscal_period_end: "reporting_period_source_url",
-            financial_separation_day: "financial_separation_source_url"
-          }[key];
-          var dateSource = verified && dateSourceField && entry.row[dateSourceField];
-          if (value && validLink(dateSource)) {
-            content = '<a href="' + esc(dateSource) + '" target="_blank" rel="noopener noreferrer">' +
-              esc(value) + '</a>';
-          }
-          cells.push('<td>' + content + '</td>');
+          cells.push('<td data-field="' + esc(key) + '">' + renderField(def, entry.row, key, verified) + '</td>');
         });
         cells.push('<td class="zga-ops">' + rowOps(def.code, entry.key) + '</td>');
         body += '<tr>' + cells.join("") + '</tr>';
       });
     }
-    return '<div class="zga-table-wrap"><table class="zga-table" style="min-width:' + minWidth + 'px">' +
+    return '<div class="zga-table-wrap"><table class="zga-table zga-detail-table" style="min-width:' + minWidth + 'px">' +
       '<colgroup>' + cols + '</colgroup>' +
       '<thead><tr>' + heads.join("") + '</tr></thead>' +
       '<tbody>' + body + '</tbody></table></div>';
@@ -1036,7 +1070,7 @@
           '</div>' +
           verificationPanel(def, currentKtId) +
           buildDetailTable(def, pageData) +
-          buildPager(pageData, "detail");
+          (pageData.total === 1 ? "" : buildPager(pageData, "detail"));
     }
 
     return '<div class="zga-page">' +
@@ -1332,6 +1366,25 @@
     activeModalClose = null;
   }
 
+  function openRecordDetails(code, key, trigger) {
+    var def = TAB_BY_CODE[code];
+    var entry = findEntry(code, key);
+    var host = document.querySelector(".admin-app #zga-modal-host");
+    if (!def || !entry || !host) return;
+    host.innerHTML = '<dialog class="zga-record-dialog" aria-labelledby="zga-record-dialog-title">' +
+      '<header class="zga-modal-head"><h3 id="zga-record-dialog-title">' + esc(def.label) + ' · 记录详情</h3>' +
+      '<button type="button" class="zga-icon-btn" data-act="close-record" aria-label="关闭" autofocus>×</button></header>' +
+      '<div class="zga-modal-body">' + recordFields(def, entry.row, verifiedCell(currentKtId, code)) + '</div></dialog>';
+    host.hidden = false;
+    var dialog = host.querySelector("dialog");
+    dialog.addEventListener("close", function () {
+      host.hidden = true;
+      host.replaceChildren();
+      if (trigger.isConnected) trigger.focus({ preventScroll: true });
+    }, { once: true });
+    dialog.showModal();
+  }
+
   function setFormError(form, message) {
     var box = form.querySelector(".zga-form-error");
     if (!box) return;
@@ -1608,7 +1661,11 @@
       var target = e.target && e.target.closest ? e.target.closest("[data-act]") : null;
       if (!target || !root.contains(target)) return;
       var act = target.getAttribute("data-act");
-      if (act === "close-modal") {
+      if (act === "expand-row") {
+        openRecordDetails(target.getAttribute("data-code"), target.getAttribute("data-key"), target);
+      } else if (act === "close-record") {
+        target.closest("dialog").close();
+      } else if (act === "close-modal") {
         closeModal();
       } else if (act === "tab") {
         var tab = target.getAttribute("data-tab");

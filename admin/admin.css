@@ -230,11 +230,62 @@
   color: var(--zga-faint) !important;
   font-size: 13px;
 }
-.admin-app .zga-cell {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.admin-app .zga-cell,
+.admin-app .zga-detail-table td[data-field],
+.admin-app .zga-record-field dd {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.admin-app .zga-cell { display: block; }
+.admin-app .zga-detail-table td { vertical-align: top; }
+.admin-app .zga-detail-table .zga-record-action {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--zga-card);
+  border-right: 1px solid var(--zga-line);
+}
+.admin-app .zga-detail-table th.zga-record-action { background: #f8fafc; }
+.admin-app .zga-detail-table tbody tr:hover .zga-record-action { background: #f8fbff; }
+.admin-app .zga-record-action-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.admin-app .zga-record-expand { color: var(--zga-blue-dark); }
+.admin-app .zga-record-card {
+  padding: 14px 16px;
+  border: 1px solid var(--zga-line);
+  border-radius: 8px;
+  background: var(--zga-card);
+}
+.admin-app .zga-record-field {
+  display: grid;
+  grid-template-columns: minmax(0, 9rem) minmax(0, 1fr);
+  gap: .45rem .85rem;
+  padding: 9px 0;
+}
+.admin-app .zga-record-field + .zga-record-field { border-top: 1px solid var(--zga-line-soft); }
+.admin-app .zga-record-field dt { font-weight: 600; color: var(--zga-muted); }
+.admin-app .zga-record-field dd { min-width: 0; }
+.admin-app .zga-record-actions { display: flex; gap: 14px; justify-content: flex-end; margin-top: 12px; }
+.admin-app .zga-record-dialog {
+  width: min(860px, calc(100vw - 24px));
+  max-height: 90vh;
+  max-height: 90dvh;
+  padding: 0;
+  border: 1px solid var(--zga-line);
+  border-radius: 12px;
+  background: var(--zga-card);
+  color: var(--zga-ink);
+  box-shadow: 0 30px 80px rgba(15, 23, 42, .32);
+}
+.admin-app .zga-record-dialog[open] { display: flex; flex-direction: column; }
+.admin-app .zga-record-dialog::backdrop { background: rgba(15, 23, 42, .45); }
+@media (max-width: 600px) {
+  .admin-app .zga-record-field { grid-template-columns: minmax(0, 1fr); }
+  .admin-app .zga-record-dialog .zga-modal-body { padding-inline: 14px; }
 }
 .admin-app .zga-muted { color: var(--zga-faint); }
 
