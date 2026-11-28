@@ -773,7 +773,10 @@
               official_calendar_scheduled_local_end_day: "日程排期",
               confirmed_issuer_speaker: "会议发言纪要",
               past_tense_institutional_cohost: "会后记录",
-              organizer_identified_by_scheduled_calendar: "官方排期"
+              organizer_identified_by_scheduled_calendar: "官方排期",
+              meeting_held_day_from_filed_item_5_07: "股东会实际召开日",
+              corporate_issuer_named_in_its_held_stockholders_meeting: "正式会后披露",
+              convener_of_its_own_annual_stockholders_meeting: "正式会后披露"
             }[eventEvidence.kind];
             content = '<a href="' + esc(eventEvidence.url) + '" target="_blank" rel="noopener noreferrer">' +
               esc(value) + '</a><br><small class="zga-muted">' + esc(eventLabel) + '</small>';

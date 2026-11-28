@@ -224,10 +224,11 @@ def publication_row(row):
     if tab == "T15":
         event_proofs = {}
         allowed = {
-            "start_date": {"official_calendar_scheduled_local_start_day"},
+            "start_date": {"official_calendar_scheduled_local_start_day", "meeting_held_day_from_filed_item_5_07"},
             "end_date": {"actual_proceeding_close_day", "official_calendar_scheduled_local_end_day"},
+            "organizers": {"corporate_issuer_named_in_its_held_stockholders_meeting"},
             "organization_roles": {"past_tense_institutional_cohost", "organizer_identified_by_scheduled_calendar",
-                                   "confirmed_issuer_speaker"},
+                                   "confirmed_issuer_speaker", "convener_of_its_own_annual_stockholders_meeting"},
         }
         for cite in row["citations"]:
             for field, kind in cite.get("event_field_semantics", {}).items():
