@@ -795,6 +795,10 @@
               confirmed_issuer_speaker: "会议发言纪要",
               past_tense_institutional_cohost: "会后记录",
               organizer_identified_by_scheduled_calendar: "官方排期",
+              actual_opening_day: "开会记录",
+              hearing_subcommittee_of_the_house: "听证主办方",
+              past_tense_speaking_attested_by_speaker_org: "机构会后报道",
+              witness_speaking_in_proceedings: "正式听证记录",
               meeting_held_day_from_filed_item_5_07: "股东会实际召开日",
               corporate_issuer_named_in_its_held_stockholders_meeting: "正式会后披露",
               convener_of_its_own_annual_stockholders_meeting: "正式会后披露"
