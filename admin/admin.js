@@ -101,9 +101,10 @@
       fields: [
         f("person_name", "人员名称", "text", { required: true, width: 140 }),
         f("position", "职位", "text", { required: true, width: 160 }),
+        f("staff_status", "任职时点与状态", "text", { width: 190 }),
         f("career_exp", "从业经历", "textarea", { width: 320, rows: 3 })
       ],
-      columns: ["person_name", "position", "career_exp"]
+      columns: ["person_name", "position", "staff_status", "career_exp", "source_url"]
     },
     {
       code: "T08", label: "招聘情况", globalName: "ZGCLAB_INST_T08", file: "T08_recruit.js",
@@ -194,10 +195,11 @@
         f("organization_roles", "机构角色", "text", { width: 120 }),
         f("topic", "会议主题", "textarea", { width: 220, rows: 3 }),
         f("start_date", "开始日期", "date", { width: 120 }),
+        f("end_date", "结束日期", "date", { width: 120 }),
         f("location", "举办地点", "text", { width: 140 }),
         f("participants", "参会人员", "text", { width: 180 })
       ],
-      columns: ["conference_name", "conference_type", "organization_roles", "topic", "start_date", "location", "participants", "source_url"]
+      columns: ["conference_name", "conference_type", "organization_roles", "topic", "start_date", "end_date", "location", "participants", "source_url"]
     }
   ];
 

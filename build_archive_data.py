@@ -31,7 +31,7 @@ DISPLAY_FIELDS = {
     "T02": RISK_FIELDS, "T03": RISK_FIELDS + " relationship",
     "T04": RISK_FIELDS, "T05": RISK_FIELDS,
     "T06": "dept_name dept_manager dept_function tag",
-    "T07": "person_name position career_exp",
+    "T07": "person_name position staff_status career_exp",
     "T08": "job_position job_content job_requirement location publish_date",
     "T09": "asset_type asset_desc network_assets observed_date",
     "T10": "shareholder_name institution_nature business_description investment_preference other_summary shareholding shareholding_ratio investment_time tags",
@@ -39,7 +39,7 @@ DISPLAY_FIELDS = {
     "T12": "entity_name shareholding_ratio business_description investment_time",
     "T13": "fund_name funding_source investment_approver investment_preference portfolio_organizations",
     "T14": "party_a party_b cooperation_status tags time_period",
-    "T15": "conference_name conference_type organization_roles topic start_date location participants",
+    "T15": "conference_name conference_type organization_roles topic start_date end_date location participants",
 }
 IDENTITIES = {
     "T01": ("kt_org_name", "kt_org_name_en"), "T02": ("risk_point",),
