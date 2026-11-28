@@ -245,10 +245,11 @@ def publication_row(row):
             "end_date": {"actual_proceeding_close_day", "official_calendar_scheduled_local_end_day",
                          "retrospectively_reported_last_conference_day"},
             "organizers": {"corporate_issuer_named_in_its_held_stockholders_meeting", "hearing_subcommittee_of_the_house",
-                           "both_institutions_explicitly_cohosted"},
+                           "both_institutions_explicitly_cohosted", "explicit_institutional_host"},
             "organization_roles": {"past_tense_institutional_cohost", "organizer_identified_by_scheduled_calendar",
                                    "confirmed_issuer_speaker", "convener_of_its_own_annual_stockholders_meeting",
-                                   "past_tense_speaking_attested_by_speaker_org", "witness_speaking_in_proceedings"},
+                                   "past_tense_speaking_attested_by_speaker_org", "witness_speaking_in_proceedings",
+                                   "past_tense_institutional_host"},
         }
         for cite in row["citations"]:
             for field, kind in cite.get("event_field_semantics", {}).items():

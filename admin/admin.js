@@ -798,6 +798,8 @@
         retrospectively_reported_first_conference_day: "会后记录",
         retrospectively_reported_last_conference_day: "会后记录",
         both_institutions_explicitly_cohosted: "会后记录",
+        past_tense_institutional_host: "会后记录",
+        explicit_institutional_host: "会后记录",
         hearing_subcommittee_of_the_house: "听证主办方",
         past_tense_speaking_attested_by_speaker_org: "机构会后报道",
         witness_speaking_in_proceedings: "正式听证记录",
