@@ -1,0 +1,344 @@
+#!/usr/bin/env python3
+"""Project a verified institution delivery into private inputs for build_protected.py."""
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+from hashlib import sha256
+import ipaddress
+import json
+from pathlib import Path
+import re
+import tempfile
+from urllib.parse import parse_qsl, unquote, urlsplit, urlunsplit
+
+HERE = Path(__file__).resolve().parent
+APPROVED_IDS = {
+    1000110, 1000480, 1000490, 1000580, 1000760, 1001140, 1001150,
+    1001190, 1001210, 1001270, 1001290, 1001350, 1002550, 1055920,
+    1056514, 1056587, 1056630, 2572960, 2575920, 5775050,
+}
+FILES = {
+    "T01": "basic", "T02": "function_risk", "T03": "relation_risk",
+    "T04": "held_data_risk", "T05": "china_activity_risk", "T06": "dept",
+    "T07": "staff", "T08": "recruit", "T09": "network_asset",
+    "T10": "shareholder", "T11": "funder", "T12": "controlled_entity",
+    "T13": "fund", "T14": "cooperation", "T15": "conference",
+}
+RISK_FIELDS = "risk_point risk_desc risk_level discover_time"
+DISPLAY_FIELDS = {
+    "T01": "kt_org_name kt_org_name_en kt_org_short_name kt_type kt_country kt_station kt_website kt_profile details_tags",
+    "T02": RISK_FIELDS, "T03": RISK_FIELDS + " relationship",
+    "T04": RISK_FIELDS, "T05": RISK_FIELDS,
+    "T06": "dept_name dept_manager dept_function tag",
+    "T07": "person_name position career_exp",
+    "T08": "job_position job_content job_requirement location publish_date",
+    "T09": "asset_type asset_desc network_assets observed_date",
+    "T10": "shareholder_name institution_nature business_description investment_preference other_summary shareholding shareholding_ratio investment_time tags",
+    "T11": "funder_name institution_nature business_description activity_preference other_summary funding_time funder_amount tags",
+    "T12": "entity_name shareholding_ratio business_description investment_time",
+    "T13": "fund_name funding_source investment_approver investment_preference portfolio_organizations",
+    "T14": "party_a party_b cooperation_status tags time_period",
+    "T15": "conference_name conference_type organization_roles topic start_date location participants",
+}
+IDENTITIES = {
+    "T01": ("kt_org_name", "kt_org_name_en"), "T02": ("risk_point",),
+    "T03": ("risk_point",), "T04": ("risk_point",), "T05": ("risk_point",),
+    "T06": ("dept_name",), "T07": ("person_name", "position"),
+    "T08": ("job_position",), "T09": ("asset_type", "network_assets"),
+    "T10": ("shareholder_name",), "T11": ("funder_name",),
+    "T12": ("entity_name",), "T13": ("fund_name",), "T14": ("party_a", "party_b"),
+    "T15": ("conference_name",),
+}
+SAFE_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,99}\Z")
+SHA = re.compile(r"[0-9a-f]{64}\Z")
+RAW_INTERNAL_COLUMNS = {"source_id", "source_sha256", "hash_basis", "raw_locator", "observation_key", "field_evidence"}
+PRIVATE_TEXT = re.compile(
+    r"(?:cos:|s3:|oss:|file://|/home/ubuntu|/Users/|/var/folders/|/tmp/|"
+    r"\.local/state/|(?:^|[\s/])(?:objects|text)/[0-9a-f]{10}|"
+    r"\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b|\+\d[\d ().-]{7,}\d|"
+    r"\b\d{3}[- .]\d{3}[- .]\d{4}\b|\(\d{2,4}\)\s*\d{3,4}[- .]\d{4})",
+    re.I,
+)
+SECRET_PARAM = re.compile(r"token|signature|credential|password|secret|api[_-]?key|authorization|^sig$|^key$", re.I)
+STATUSES = {
+    "has_supported_rows", "filled_with_open_fields", "evidence_without_confirmed_row",
+    "source_gap", "no_source", "evidence_gap", "awaiting_applicability", "not_applicable",
+    "no_source_passages", "no_evidence", "collection_gap",
+}
+
+
+def digest(data):
+    return sha256(data).hexdigest()
+
+
+def authenticated_file(root, checksums, relative):
+    expected = checksums.get(relative)
+    if not isinstance(expected, str) or not SHA.fullmatch(expected):
+        raise ValueError(f"Missing delivery checksum: {relative}")
+    file_path = (root / relative).resolve(strict=True)
+    if not file_path.is_relative_to(root):
+        raise ValueError(f"Delivery file escapes package: {relative}")
+    data = file_path.read_bytes()
+    if digest(data) != expected:
+        raise ValueError(f"Delivery checksum mismatch: {relative}")
+    return data
+
+
+def scope(value, preview=False):
+    if (not isinstance(value, list) or not value or any(type(x) is not int for x in value)
+            or len(set(value)) != len(value) or not set(value) <= APPROVED_IDS
+            or (not preview and set(value) != APPROVED_IDS)):
+        raise ValueError("Delivery institution scope does not match the approved list")
+    return set(value)
+
+
+def count(value):
+    if type(value) is not int or value < 0:
+        raise ValueError("Invalid verified aggregate count")
+    return value
+
+
+def public_url(value):
+    if not isinstance(value, str) or len(value) > 1500 or not value:
+        return None
+    if re.search(r"[\x00-\x20\\]", value) or PRIVATE_TEXT.search(unquote(value)):
+        return None
+    try:
+        parts = urlsplit(value)
+        host = parts.hostname
+        if (parts.scheme not in {"http", "https"} or parts.username or parts.password
+                or not host or "." not in host or parts.port not in {None, 80, 443}):
+            return None
+        host = host.rstrip(".")
+        if host.endswith((".local", ".internal", ".localhost", ".test", ".invalid")):
+            return None
+        try:
+            addr = ipaddress.ip_address(host)
+        except ValueError:
+            if not re.fullmatch(r"[a-z0-9.-]+\.[a-z][a-z0-9-]*", host, re.I):
+                return None
+        else:
+            if not addr.is_global:
+                return None
+        if any(SECRET_PARAM.search(key) for key, _ in parse_qsl(parts.query, keep_blank_values=True)):
+            return None
+    except ValueError:
+        return None
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, parts.query, ""))
+
+
+def display_value(value):
+    if isinstance(value, str):
+        value = value.strip()
+        if value and len(value) <= 1200 and not PRIVATE_TEXT.search(value):
+            return value
+    elif type(value) is int:
+        return value
+    elif isinstance(value, list) and len(value) <= 20:
+        keep = [display_value(v) for v in value if isinstance(v, str)]
+        if any(v is not None for v in keep):
+            return [v for v in keep if v is not None]
+    return None
+
+
+def publication_row(row):
+    tab = row["tab"]
+    fields = row["fields"]
+    links = list(dict.fromkeys(
+        link for citation in row["citations"] if isinstance(citation, dict)
+        if (link := public_url(citation.get("url")))
+    ))
+    if not links:
+        return None
+    public = {"kt_id": row["ktid"]}
+    for field in DISPLAY_FIELDS[tab].split():
+        value = fields.get(field)
+        if field == "kt_website" or (field == "network_assets" and isinstance(value, str) and "://" in value):
+            value = public_url(value)
+        else:
+            value = display_value(value)
+        if value is not None:
+            public[field] = value
+    if tab == "T01":
+        if not any(public.get(field) for field in IDENTITIES[tab]):
+            return None
+    elif not all(public.get(field) for field in IDENTITIES[tab]):
+        return None
+    if tab == "T10" and not public.get("shareholding") and public.get("shareholding_ratio"):
+        public["shareholding"] = public["shareholding_ratio"]
+    public["source_url"] = links[0]
+    public["source_urls"] = links[:6]
+    return public
+
+
+def source_tables(root, checksums, approved_scope, coverage):
+    sources = {}
+    for name, entry in coverage.get("source_tables", {}).items():
+        if not SAFE_NAME.fullmatch(name):
+            raise ValueError("Invalid source table name")
+        if type(entry) is int:
+            sources[name] = {"rows": count(entry)}
+        elif isinstance(entry, dict) and "rows" in entry:
+            sources[name] = {"rows": count(entry["rows"])}
+            if "admitted_evidence" in entry:
+                sources[name]["admitted"] = count(entry["admitted_evidence"])
+
+    raw = "raw-observations/manifest.json"
+    if raw not in checksums:
+        if (root / raw).exists() or "raw_observations_sha256" in coverage:
+            raise ValueError("Raw observation manifest is not bound to the verified delivery")
+        return sources
+    raw_manifest = authenticated_file(root, checksums, raw)
+    if coverage.get("raw_observations_sha256", digest(raw_manifest)) != digest(raw_manifest):
+        raise ValueError("Coverage references a different raw observation manifest")
+    manifest = json.loads(raw_manifest)
+    if manifest.get("status") != "verified" or scope(manifest.get("institutions"), True) != approved_scope:
+        raise ValueError("Raw observation manifest has a different verified scope")
+    for name, entry in manifest["tables"].items():
+        columns = entry["columns"]
+        n_rows = count(entry["rows"])
+        targets = entry["targets"]
+        by_ktid = entry["by_ktid"]
+        scope_keys = {str(k) for k in approved_scope}
+        if (not SAFE_NAME.fullmatch(name) or not isinstance(columns, list)
+                or not all(isinstance(field, str) and SAFE_NAME.fullmatch(field) for field in columns)
+                or not isinstance(targets, dict) or not set(targets) <= set(FILES)
+                or not set(by_ktid) <= scope_keys or sum(count(n) for n in by_ktid.values()) != n_rows):
+            raise ValueError("Invalid raw observation aggregate")
+        sources[name] = {
+            "rows": n_rows, "tabs": sorted(targets), "by_ktid": by_ktid,
+            "columns": [column for column in columns if column not in RAW_INTERNAL_COLUMNS],
+        }
+    return sources
+
+
+def read_delivery(root, preview):
+    manifest = json.loads((root / "delivery.json").read_bytes())
+    sums = manifest["files"]
+    delivery = json.loads(authenticated_file(root, sums, "accepted.json"))
+    coverage = json.loads(authenticated_file(root, sums, "coverage.json"))
+    receipts = json.loads(authenticated_file(root, sums, "field-evidence.json"))
+    approved_scope = scope(coverage["institutions"], preview)
+    if (manifest.get("status", "verified" if preview else None) != "verified"
+            or coverage["status"] != "verified" or coverage.get("failures") or
+            count(manifest["rows"]) != len(delivery) or scope(manifest["institutions"], preview) != approved_scope
+            or count(manifest["field_receipts"]) != len(receipts)):
+        raise ValueError("Delivery is unverified or inconsistent")
+    for tab in FILES:
+        authenticated_file(root, sums, f"tables/{tab}.csv")
+    cells = coverage["after"]["cells"]
+    all_cells = {f"{ktid}/{tab}" for ktid in approved_scope for tab in FILES}
+    if set(cells) != all_cells:
+        raise ValueError("Coverage does not match delivery scope")
+
+    counts = Counter()
+    published = {tab: [] for tab in FILES}
+    for row in delivery:
+        kid, tab = row["ktid"], row["tab"]
+        key = f"{kid}/{tab}"
+        if (type(kid) is not int or key not in all_cells or not isinstance(row["fields"], dict)
+                or not isinstance(row["citations"], list)
+                or row["fields"].get("kt_id", kid) not in (kid, str(kid))):
+            raise ValueError("Archive row is outside the verified delivery")
+        counts[key] += 1
+        projection = publication_row(row)
+        if projection is not None:
+            published[tab].append(projection)
+    for key, cell in cells.items():
+        if count(cell["rows"]) != counts[key]:
+            raise ValueError("Coverage and accepted rows do not agree")
+    sources = source_tables(root, sums, approved_scope, coverage)
+    return approved_scope, cells, published, sources
+
+
+ENTRY = re.compile(r"^\s*\{\s*kt_id:\s*(\d+),")
+SUMMARY = "window.ZGCLAB_ARCHIVE_VERIFIED = "
+
+
+def literal(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":")).replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+
+
+def baseline_rows(path, tab):
+    text = path.read_text(encoding="utf-8")
+    pattern = rf"^window\.ZGCLAB_INST_{tab}\s*=\s*(\[.*?\]);\s*\Z"
+    match = re.search(pattern, text, re.M | re.S)
+    if not match:
+        raise ValueError(f"Invalid baseline tab: {tab}")
+    rows = json.loads(match.group(1))
+    if not isinstance(rows, list) or any(type(row.get("kt_id")) is not int or row["kt_id"] not in APPROVED_IDS for row in rows):
+        raise ValueError(f"Baseline tab contains institution outside approved scope: {tab}")
+    return rows
+
+
+def panel(cell, shown):
+    def fields(key):
+        return [x for x in cell.get(key, []) if isinstance(x, str) and SAFE_NAME.fullmatch(x)]
+    status = cell["status"]
+    return {
+        "verified": count(cell["rows"]), "shown": shown,
+        "passages": count(cell["source_passages"]), "reviewed": count(cell.get("attempted_passages", 0)),
+        "status": status if status in STATUSES else "collection_gap",
+        "missing": fields("focus_missing"), "partial": fields("focus_partial"),
+    }
+
+
+def build(root, baseline, output, preview=False):
+    root, baseline, output = [p.resolve() for p in (root, baseline, output)]
+    if (output in (root, baseline) or output.is_relative_to(root) or output.is_relative_to(HERE)
+            or any((p / ".git").exists() for p in [output, *output.parents])):
+        raise ValueError("Use a private output directory outside the Git worktree and delivery")
+    approved_scope, cells, published, sources = read_delivery(root, preview)
+    index = (baseline / "index.js").read_text(encoding="utf-8")
+    entries = [int(m.group(1)) for line in index.splitlines() if (m := ENTRY.match(line))]
+    if len(entries) != len(APPROVED_IDS) or set(entries) != APPROVED_IDS:
+        raise ValueError("Baseline site does not match the approved institution list")
+    index = "\n".join(line for line in index.splitlines() if not line.startswith(SUMMARY)) + "\n"
+
+    summary = {"institutions": {}, "source_tables": sources}
+    files = {}
+    visible_tabs = Counter()
+    for tab, name in FILES.items():
+        filename = f"{tab}_{name}.js"
+        rows = baseline_rows(baseline / filename, tab)
+        shown = Counter(row["kt_id"] for row in published[tab])
+        for kid in sorted(approved_scope):
+            summary["institutions"].setdefault(kid, {})[tab] = panel(cells[f"{kid}/{tab}"], shown[kid])
+            visible_tabs[kid] += int(shown[kid] > 0)
+        shared = [row for row in rows if row["kt_id"] not in approved_scope]
+        files[filename] = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
+    index_lines = []
+    for line in index.splitlines():
+        m = ENTRY.match(line)
+        if m and int(m.group(1)) in approved_scope:
+            line = re.sub(r"(?<=coverage: )\d+", str(visible_tabs[int(m.group(1))]), line, count=1)
+        index_lines.append(line)
+    files["index.js"] = "\n".join(index_lines) + "\n" + SUMMARY + literal(summary) + ";\n"
+
+    output.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if output.stat().st_mode & 0o077:
+        raise ValueError("Archive output directory must be private (chmod 700)")
+    for name, data in files.items():
+        with tempfile.NamedTemporaryFile(dir=output, mode="w", encoding="utf-8", delete=False) as tmp:
+            tmp.write(data)
+        Path(tmp.name).replace(output / name)
+    return {"institutions": len(approved_scope), "shown": sum(len(x) for x in published.values()), "source_tables": len(sources)}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--delivery", type=Path, required=True)
+    parser.add_argument("--baseline", type=Path, default=HERE / "data" / "institutions")
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--preview", action="store_true", help="Accept a verified subset for an isolated preview")
+    args = parser.parse_args()
+    try:
+        report = build(args.delivery, args.baseline, args.output, args.preview)
+    except (KeyError, ValueError, TypeError, OSError) as exc:
+        parser.exit(1, f"Archive release refused: {exc}\n")
+    print(json.dumps(report, ensure_ascii=False, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()

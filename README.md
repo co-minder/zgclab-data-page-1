@@ -115,6 +115,15 @@ python3 build_research_data.py
 python3 build_protected.py
 ```
 
+已核验的机构档案在同一次发布中由独立交付包更新。发布输入包含通过核验的范围、15 张子表、字段证据及交付校验和。明文投影生成到 Git 工作树外的权限为 700 的私有目录。
+
+```bash
+python3 -B build_archive_data.py --delivery /path/to/verified-run --output /path/to/private-archive
+python3 -B build_protected.py --archive-dir /path/to/private-archive
+```
+
+导出器默认要求完整的 20 家机构。用核验后的单机构包预览时可传 `--preview`，并用 `build_protected.py --output-dir /path/to/preview` 生成独立发布目录。档案标签显示该机构的入表数量、来源、待补字段和有登记的采集源表。已核验栏目的手动修改仅作为本次浏览的草稿。
+
 密码从忽略提交的 `.runtime/pages-password` 读取；文件不存在时交互式输入。也可通过 `ZGCLAB_BUILD_PASSWORD` 环境变量提供，不能写进源码、README 或版本历史。`docs/` 是供 Pages 发布的产物，重建后应与源文件一起提交。
 
 ```bash

@@ -519,6 +519,23 @@
 .admin-app .zga-notfound p { margin-bottom: 16px; color: var(--zga-muted); font-size: 13px; overflow-wrap: anywhere; }
 
 /* ---------- Toast ---------- */
+.admin-app .zga-verification {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--zga-line);
+  border-radius: 8px;
+  background: var(--zga-blue-soft);
+  color: var(--zga-text);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.admin-app .zga-verification strong { color: var(--zga-ink); }
+.admin-app .zga-verification p + p,
+.admin-app .zga-verification details { margin-top: 4px; }
+.admin-app .zga-verification summary { cursor: pointer; }
+.admin-app .zga-verification ul { margin: 4px 0 0; padding-left: 22px; }
+.admin-app .zga-verification li + li { margin-top: 4px; }
+
 .admin-app .zga-toast-host {
   position: fixed;
   left: 50%;

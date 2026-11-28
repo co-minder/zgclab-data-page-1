@@ -1,7 +1,7 @@
 /* 机构档案 · 前端模块（M2.P1 列表 + M2.P2 15 个标签详情）
  * 纯静态、无外部依赖；路由入口：window.ZGCLAB_ADMIN(route, params)
  * route = "list" → 机构列表；route = "<kt_id>" → 机构详情
- * 演示态数据写入 localStorage（key: zgclab.admin.v1）
+ * 演示数据存于 localStorage，已核验表的本次草稿仅存于内存。
  */
 (function () {
   "use strict";
@@ -207,6 +207,7 @@
   /* ---------- 模块状态 ---------- */
   var store = { version: 1, tables: {}, tasks: [] };
   var memoryStore = null;
+  var verifiedDrafts = Object.create(null);
   var storageAvailable = true;
   var dataReady = false;
   var dataPromise = null;
@@ -413,12 +414,22 @@
     return null;
   }
 
+  function archiveVerification() {
+    return window.ZGCLAB_ARCHIVE_VERIFIED || {};
+  }
+
+  function verifiedCell(ktId, code) {
+    var institution = (archiveVerification().institutions || {})[String(ktId)];
+    return institution && institution[code];
+  }
+
   function getRows(ktId, code) {
     var def = TAB_BY_CODE[code];
     if (!def) return [];
     var key = String(ktId);
-    if (store.tables[key] && Array.isArray(store.tables[key][code])) {
-      return store.tables[key][code];
+    var tables = verifiedCell(ktId, code) ? verifiedDrafts : store.tables;
+    if (tables[key] && Array.isArray(tables[key][code])) {
+      return tables[key][code];
     }
     var source = window[def.globalName];
     if (!Array.isArray(source)) return [];
@@ -461,9 +472,11 @@
       if (row.__rid) delete row.__rid;
     });
     var key = String(ktId);
-    if (!store.tables[key]) store.tables[key] = {};
-    store.tables[key][code] = rows;
-    saveStore();
+    var verified = verifiedCell(ktId, code);
+    var tables = verified ? verifiedDrafts : store.tables;
+    if (!tables[key]) tables[key] = {};
+    tables[key][code] = rows;
+    if (!verified) saveStore();
   }
 
   function filteredInstitutions() {
@@ -665,9 +678,12 @@
   }
 
   function buildDetailTable(def, pageData) {
+    var verified = verifiedCell(currentKtId, def.code);
+    var columns = verified && def.columns.indexOf("source_url") < 0
+      ? def.columns.concat(["source_url"]) : def.columns;
     var widths = [56];
     var heads = ['<th class="zga-seq">序号</th>'];
-    def.columns.forEach(function (key) {
+    columns.forEach(function (key) {
       var field = resolveField(def, key);
       widths.push(field.width || 160);
       heads.push('<th title="' + esc(field.label) + '">' + esc(field.label) + '</th>');
@@ -678,14 +694,14 @@
     var cols = widths.map(function (w) { return '<col style="width:' + w + 'px">'; }).join("");
     var body = "";
     if (!pageData.items.length) {
-      body = '<tr><td colspan="' + (def.columns.length + 2) + '" class="zga-empty">暂无数据</td></tr>';
+      body = '<tr><td colspan="' + (columns.length + 2) + '" class="zga-empty">暂无数据</td></tr>';
     } else {
       pageData.items.forEach(function (entry, idx) {
         var seq = (pageData.page - 1) * PAGE_SIZE + idx + 1;
         var cells = ['<td class="zga-seq">' + seq + '</td>'];
-        def.columns.forEach(function (key) {
+        columns.forEach(function (key) {
           var value = entry.row[key];
-          if (key === "source_url" && value == null) value = entry.row.source_urls;
+          if (key === "source_url" && (verified || value == null) && entry.row.source_urls) value = entry.row.source_urls;
           cells.push('<td>' + cellHtml(value, resolveField(def, key)) + '</td>');
         });
         cells.push('<td class="zga-ops">' + rowOps(def.code, entry.key) + '</td>');
@@ -696,6 +712,39 @@
       '<colgroup>' + cols + '</colgroup>' +
       '<thead><tr>' + heads.join("") + '</tr></thead>' +
       '<tbody>' + body + '</tbody></table></div>';
+  }
+
+  function verificationPanel(def, ktId) {
+    var review = verifiedCell(ktId, def.code);
+    if (!review) return "";
+    var status = {
+      has_supported_rows: "已核验",
+      filled_with_open_fields: "已核验，仍有字段待补",
+      evidence_without_confirmed_row: "已检查材料，尚无可入表记录",
+      awaiting_applicability: "适用性待确认",
+      not_applicable: "已核实不适用"
+    }[review.status] || "待补充来源材料";
+    if (review.verified && !review.shown) status = "已核验，当前无批准展示的记录";
+    var open = (review.missing || []).map(function (name) { return resolveField(def, name).label; });
+    var partial = (review.partial || []).map(function (name) { return resolveField(def, name).label; });
+    var gaps = (open.length ? '<p>待补字段 ' + esc(open.join("、")) + '</p>' : '') +
+      (partial.length ? '<p>部分记录待补 ' + esc(partial.join("、")) + '</p>' : '');
+    var raw = archiveVerification().source_tables || {};
+    var rawRows = Object.keys(raw).filter(function (name) {
+      return !raw[name].tabs || raw[name].tabs.indexOf(def.code) >= 0;
+    }).map(function (name) {
+      var table = raw[name];
+      var count = table.by_ktid ? String(table.by_ktid[String(ktId)] || 0) + " 条（本机构）"
+        : String(table.rows) + " 条（名单合计）";
+      return '<li><code>' + esc(name) + '</code> · ' + esc(count) +
+        (table.admitted == null ? '' : ' · ' + esc(table.admitted) + ' 条材料进入证据核查') +
+        (table.columns ? '<br>字段 ' + esc(table.columns.join("、")) : '') + '</li>';
+    }).join("");
+    var tables = rawRows ? '<details><summary>查看采集源表</summary><ul>' + rawRows + '</ul></details>' : '';
+    return '<aside class="zga-verification" aria-label="来源与核验">' +
+      '<p><strong>' + esc(status) + '</strong> · 核验 ' + esc(review.verified) +
+      ' 条 · 展示 ' + esc(review.shown) + ' 条 · 证据片段 ' + esc(review.passages) +
+      ' 个 · 复核 ' + esc(review.reviewed) + ' 个</p>' + gaps + tables + '</aside>';
   }
 
   function metaItem(label, value) {
@@ -750,6 +799,7 @@
               '<button type="button" class="zga-btn zga-btn-primary" data-act="add-row" data-code="' + def.code + '">+ 新增</button>' +
             '</div>' +
           '</div>' +
+          verificationPanel(def, currentKtId) +
           buildDetailTable(def, pageData) +
           buildPager(pageData, "detail") +
         '</div>' +
@@ -963,7 +1013,8 @@
     persistRows(currentKtId, code, rows);
     closeModal();
     renderCurrent({ preserveScroll: true });
-    showToast(storageToast(isEdit ? "已保存修改" : "已新增记录"));
+    showToast(verifiedCell(currentKtId, code) ? "草稿已更新，仅在本次浏览中可见"
+      : storageToast(isEdit ? "已保存修改" : "已新增记录"));
   }
 
   /* ---------- 删除确认 ---------- */
@@ -979,7 +1030,9 @@
         '<div class="zga-modal-head"><h3>删除确认</h3><button type="button" class="zga-icon-btn" data-act="close-modal" aria-label="关闭">×</button></div>' +
         '<div class="zga-modal-body">' +
           '<p class="zga-confirm-text">确定要删除「' + esc(def.label) + '」中的记录' + (summary ? '「' + esc(summary) + '」' : "") + '吗？</p>' +
-          '<p class="zga-confirm-hint">删除后将从当前演示数据中移除，刷新后保持删除状态。</p>' +
+          '<p class="zga-confirm-hint">' + (verifiedCell(currentKtId, code)
+            ? "此操作仅影响本次浏览的草稿，刷新后恢复核验快照。"
+            : "删除后将从当前演示数据中移除，刷新后保持删除状态。") + '</p>' +
         '</div>' +
         '<div class="zga-modal-foot"><button type="button" class="zga-btn" data-act="close-modal">取消</button>' +
           '<button type="button" class="zga-btn zga-btn-danger" data-act="confirm-delete" data-code="' + def.code + '" data-key="' + esc(key) + '">删除</button></div>' +
@@ -1001,7 +1054,7 @@
     persistRows(currentKtId, code, rows);
     closeModal();
     renderCurrent({ preserveScroll: true });
-    showToast(storageToast("已删除记录"));
+    showToast(verifiedCell(currentKtId, code) ? "已从本次浏览的草稿中移除" : storageToast("已删除记录"));
   }
 
   /* ---------- 下发更新任务弹窗 ---------- */
