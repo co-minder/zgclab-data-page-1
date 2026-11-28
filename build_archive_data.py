@@ -65,6 +65,7 @@ PUBLIC_FIELD_SOURCE_FIELDS = {
     "T07": ("appointment_announced_day", "appointment_effective_day", "staff_status", "current_org"),
     "T13": ("fund_management_body", "fund_announced_date", "funding_source"),
     "T14": ("time_period",),
+    "T15": ("organization_roles",),
 }
 IDENTITIES = {
     "T01": ("kt_org_name", "kt_org_name_en"), "T02": ("risk_point",),
