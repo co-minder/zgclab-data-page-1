@@ -99,6 +99,7 @@
       code: "T06", label: "组织机构", globalName: "ZGCLAB_INST_T06", file: "T06_dept.js",
       fields: [
         f("dept_name", "部门名称", "text", { required: true, width: 180 }),
+        f("dept_name_en", "部门英文名", "text", { width: 180 }),
         f("dept_manager", "部门负责人", "text", { width: 140 }),
         f("dept_function", "部门职能", "textarea", { width: 300, rows: 3 }),
         f("tag", "标签", "tags", { width: 200 }),
@@ -106,7 +107,7 @@
         f("chart_as_of", "图载时点", "date", { width: 116 }),
         f("chart_period_label", "图载期间", "text", { width: 116 })
       ],
-      columns: ["dept_name", "parent_unit_name", "dept_manager", "dept_function", "chart_as_of",
+      columns: ["dept_name", "dept_name_en", "parent_unit_name", "dept_manager", "dept_function", "chart_as_of",
         "chart_period_label", "tag", "source_url"]
     },
     {
@@ -114,12 +115,13 @@
       fields: [
         f("person_name", "人员名称", "text", { required: true, width: 140 }),
         f("position", "职位", "text", { required: true, width: 160 }),
+        f("current_org", "该职务所属机构", "text", { width: 176 }),
         f("staff_status", "任职时点与状态", "text", { width: 220 }),
         f("appointment_announced_day", "任命公告日", "date", { width: 120 }),
         f("appointment_effective_day", "任命生效日", "date", { width: 120 }),
         f("career_exp", "从业经历", "textarea", { width: 320, rows: 3 })
       ],
-      columns: ["person_name", "position", "staff_status", "appointment_announced_day",
+      columns: ["person_name", "position", "current_org", "staff_status", "appointment_announced_day",
         "appointment_effective_day", "career_exp", "source_url"]
     },
     {
@@ -131,9 +133,11 @@
         f("job_requirement", "任职要求", "textarea", { width: 280, rows: 3 }),
         f("location", "地点", "text", { width: 120 }),
         f("publish_date", "发布时间", "date", { width: 120 }),
-        f("application_deadline", "申请截止日", "date", { width: 120 })
+        f("application_deadline", "申请截止日", "date", { width: 120 }),
+        f("accessed_date", "来源观察日", "date", { width: 120 })
       ],
-      columns: ["job_position", "org_name", "job_content", "job_requirement", "location", "publish_date", "application_deadline", "source_url"]
+      columns: ["job_position", "org_name", "job_content", "job_requirement", "location", "publish_date",
+        "application_deadline", "accessed_date", "source_url"]
     },
     {
       code: "T09", label: "网络资产", globalName: "ZGCLAB_INST_T09", file: "T09_network_asset.js",
@@ -988,6 +992,28 @@
 
 
 
+  function governancePolicySources(def, ktId, raw) {
+    var policy = raw.policy_findings;
+    var filings = policy && policy.governance_filings && policy.governance_filings[String(ktId)];
+    if (def.code !== "T02" || !filings || !filings.length) return "";
+    var labels = {
+      return_review: "税表报送前审核",
+      conflict_governance: "书面利益冲突政策、年度申报与监督执行",
+      written_whistleblower_policy: "书面举报人政策",
+      written_document_retention_policy: "书面记录保留政策",
+      public_disclosure: "应请求公开查阅治理文件"
+    };
+    return '<details class="zga-governance-filings"><summary>治理制度申报原件</summary>' +
+      filings.filter(function (filing) { return validLink(filing.url); }).map(function (filing) {
+        var items = filing.categories.map(function (key) {
+          return '<li>' + esc(labels[key]) + '</li>';
+        }).join("");
+        return '<p>Form 990 Part VI · 机构自报 · 申报期间 ' + esc(filing.period_start) + ' 至 ' +
+          esc(filing.period_end) + ' <a href="' + esc(filing.url) +
+          '" target="_blank" rel="noopener noreferrer">IRS 原件</a></p><ul>' + items + '</ul>';
+      }).join("") + '</details>';
+  }
+
   function verificationPanel(def, ktId) {
     var review = verifiedCell(ktId, def.code);
     if (!review) return "";
@@ -1069,7 +1095,8 @@
       '<p><strong>' + esc(status) + '</strong> · 核验 ' + esc(review.verified) +
       ' 条 · 展示 ' + esc(review.shown) + ' 条 · 证据片段 ' + esc(review.passages) +
       ' 个 · 复核 ' + esc(review.reviewed) + ' 个</p>' + legal + gaps + intake + tables +
-      regulatorySources(def, ktId, raw) + historicalOwnershipSources(def, ktId, raw) + '</aside>';
+      governancePolicySources(def, ktId, raw) + regulatorySources(def, ktId, raw) +
+      historicalOwnershipSources(def, ktId, raw) + '</aside>';
   }
 
   function metaItem(label, value) {

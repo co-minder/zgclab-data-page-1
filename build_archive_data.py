@@ -44,9 +44,9 @@ DISPLAY_FIELDS = {
     ),
     "T02": RISK_FIELDS, "T03": RISK_FIELDS + " org_name relationship",
     "T04": RISK_FIELDS, "T05": RISK_FIELDS,
-    "T06": "dept_name dept_manager dept_function tag parent_unit_name chart_as_of chart_period_label",
-    "T07": "person_name position staff_status appointment_announced_day appointment_effective_day career_exp",
-    "T08": "job_position org_name job_content job_requirement location publish_date application_deadline",
+    "T06": "dept_name dept_name_en dept_manager dept_function tag parent_unit_name chart_as_of chart_period_label",
+    "T07": "person_name position current_org staff_status appointment_announced_day appointment_effective_day career_exp",
+    "T08": "job_position org_name job_content job_requirement location publish_date application_deadline accessed_date",
     "T09": "asset_type asset_desc network_assets observed_date",
     "T10": "shareholder_name institution_nature business_description investment_preference other_summary shareholding shareholding_ratio ownership_structure_as_of investment_time tags",
     "T11": "funder_name award_program award_year statement_fiscal_period_end assistance_purpose institution_nature business_description activity_preference other_summary funding_time funder_amount tags",
@@ -57,10 +57,11 @@ DISPLAY_FIELDS = {
     "T15": "conference_name conference_type organization_roles topic start_date end_date location organizers participant_organizations participants",
 }
 PUBLIC_FIELD_SOURCE_FIELDS = {
-    "T08": ("location", "job_requirement", "org_name"),
+    "T06": ("dept_name_en",),
+    "T08": ("location", "job_requirement", "org_name", "accessed_date"),
     "T10": ("ownership_structure_as_of",),
     "T12": ("control_basis", "shareholding_ratio", "ownership_structure_as_of"),
-    "T07": ("appointment_announced_day", "appointment_effective_day", "staff_status"),
+    "T07": ("appointment_announced_day", "appointment_effective_day", "staff_status", "current_org"),
     "T13": ("fund_management_body", "fund_announced_date", "funding_source"),
 }
 IDENTITIES = {
@@ -496,6 +497,56 @@ def atlantic_history_panel(root, checksums, entry, approved_scope):
 
 
 
+GOVERNANCE_CATEGORIES = (
+    "return_review", "conflict_governance", "written_whistleblower_policy",
+    "written_document_retention_policy", "public_disclosure",
+)
+
+
+def governance_filings(root, checksums, entry, approved_scope):
+    relative = "raw-observations/policy_findings.jsonl"
+    content = authenticated_file(root, checksums, relative)
+    if digest(content) != entry["jsonl_sha256"]:
+        raise ValueError("Governance source rows differ from the raw manifest")
+    grouped = {}
+    for line in content.splitlines():
+        row = json.loads(line)
+        if row.get("_audit", {}).get("extraction_method") != "verified_irs_form_990_part_vi":
+            continue
+        kid = row["ktid"]
+        values = row["values"]
+        category = row["_audit"]["source_category"]
+        url = urlsplit(row["source_url"])
+        period = row["source_fields"]
+        start, end = period["reporting_period_begin"], period["reporting_period_end"]
+        if (kid != 1001190 or kid not in approved_scope or row["_target_tab"] is not None
+                or row["source_id"] != "enrichment:1001190:481b5f7b92d9b6d0dee624c1"
+                or row["source_sha256"] != "de1dc00b87f4f54dca71613fc23db6c12971232c4baa285aed91d0517ee80dac"
+                or values["document_kind"] != "official_irs_form990_governance_disclosure"
+                or values["disposition"] != "self_reported_governance_policy"
+                or values["subject_name"] != "ATLANTIC COUNCIL OF THE UNITED STATES INC"
+                or values["subject_name"] != values["issuer_name"]
+                or period["legal_filer_name"] != values["subject_name"] or period["filer_ein"] != "520742294"
+                or values["evidence_url"] != row["source_url"]
+                or url.scheme != "https" or url.netloc != "apps.irs.gov" or url.query
+                or not re.fullmatch(r"/pub/epostcard/990/xml/\d{4}/[A-Z0-9_]+\.zip", url.path)
+                or not re.fullmatch(r"\d+_public\.xml", url.fragment)
+                or category not in GOVERNANCE_CATEGORIES
+                or datetime.strptime(start, "%Y-%m-%d") > datetime.strptime(end, "%Y-%m-%d")):
+            raise ValueError("Invalid self-reported Form 990 governance disclosure")
+        key = (kid, start, end, row["source_url"])
+        if category in grouped.setdefault(key, set()):
+            raise ValueError("Duplicate governance disclosure category")
+        grouped[key].add(category)
+    result = {}
+    for (kid, start, end, url), categories in sorted(grouped.items()):
+        result.setdefault(kid, []).append({
+            "period_start": start, "period_end": end, "url": url,
+            "categories": [key for key in GOVERNANCE_CATEGORIES if key in categories],
+        })
+    return result
+
+
 def source_tables(root, checksums, approved_scope, coverage):
     sources = {}
     for name, entry in coverage.get("source_tables", {}).items():
@@ -537,6 +588,10 @@ def source_tables(root, checksums, approved_scope, coverage):
         }
         if name == "regulatory_dispositions":
             sources[name]["facts"] = regulatory_source_rows(root, checksums, entry, approved_scope)
+        if name == "policy_findings":
+            filings = governance_filings(root, checksums, entry, approved_scope)
+            if filings:
+                sources[name]["governance_filings"] = filings
         if name == "ownership_disclosures":
             historical = atlantic_history_panel(root, checksums, entry, approved_scope)
             if historical:
