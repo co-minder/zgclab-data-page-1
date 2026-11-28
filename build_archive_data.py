@@ -58,7 +58,7 @@ DISPLAY_FIELDS = {
 }
 PUBLIC_FIELD_SOURCE_FIELDS = {
     "T06": ("dept_name_en", "dept_function"),
-    "T08": ("location", "job_requirement", "org_name", "publish_date", "accessed_date"),
+    "T08": ("location", "job_content", "job_requirement", "org_name", "publish_date", "accessed_date"),
     "T09": ("asset_desc",),
     "T10": ("ownership_structure_as_of",),
     "T12": ("control_basis", "shareholding_ratio", "ownership_structure_as_of"),
