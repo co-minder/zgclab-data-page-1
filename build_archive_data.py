@@ -320,6 +320,10 @@ REGULATORY_EVENTS = {
     "civil_money_penalty_order", "cease_and_desist_termination", "records_disposition_case",
     "appellate_judgment_reversal_remand", "court_entered_consent_decree",
 }
+REGULATORY_CONTEXT_ONLY = {
+    ("issuer_reported_court_approved_civil_settlement", "issuer_reported_historical_civil_settlement_wave42"),
+    ("regulator_preliminary_coordination_report", "edpb_reported_openai_historical_controls_wave49"),
+}
 REGULATORY_DISPLAY_FIELDS = (
     "issuer", "subject_legal_name", "case_id", "operative_section", "merits_status",
     "disposition_status_at_event", "conduct_from", "conduct_through", "context_period_literal",
@@ -349,11 +353,9 @@ def regulatory_source_rows(root, checksums, entry, approved_scope):
         counts[kid] += 1
         seen.add(identity)
         kind = fields.get("event_kind")
-        if (kind == "issuer_reported_court_approved_civil_settlement"
-                and row.get("_audit", {}).get("extraction_method")
-                == "issuer_reported_historical_civil_settlement_wave42"):
-            # The issuer's account is retained in the raw archive. This panel
-            # requires an official docket with a named issuing authority.
+        method = row.get("_audit", {}).get("extraction_method")
+        if (kind, method) in REGULATORY_CONTEXT_ONLY:
+            # The raw archive retains historical context without an official docket.
             continue
         if kind not in REGULATORY_EVENTS:
             raise ValueError("Invalid regulatory source fact")
