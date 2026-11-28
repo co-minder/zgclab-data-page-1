@@ -14,19 +14,24 @@
   const submit = document.querySelector("#accessSubmit");
   let key;
   let manifest;
+  let manifestRequest;
   let starting = false;
   let shellMounted = false;
   const loaded = new Map();
 
   const fromBase64 = (text) => Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
 
-  async function getManifest() {
-    if (!manifest) {
-      const response = await fetch(manifestUrl, { cache: "no-cache" });
-      if (!response.ok) throw new Error("发布文件加载失败，请刷新或稍后重试。");
-      manifest = await response.json();
+  function getManifest() {
+    if (!manifestRequest) {
+      manifestRequest = fetch(manifestUrl, { cache: "no-cache" }).then(async (response) => {
+        if (!response.ok) throw new Error("发布文件加载失败，请刷新或稍后重试。");
+        manifest = await response.json();
+      }).catch((failure) => {
+        manifestRequest = undefined;
+        throw failure;
+      });
     }
-    return manifest;
+    return manifestRequest;
   }
 
   async function decrypt(path) {
@@ -142,6 +147,9 @@
       starting = false; submit.disabled = false; submit.firstElementChild.textContent = "解锁并进入";
     }
   });
+
+  // Load the public versioned manifest while the password form is idle.
+  void getManifest().catch(() => {});
 
   // A page restored from back/forward cache must also request the password again.
   window.addEventListener("pageshow", (event) => { if (event.persisted) location.reload(); });
