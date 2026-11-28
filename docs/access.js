@@ -66,7 +66,7 @@
     const startupScripts = [
       "data/meta.js", "core.js", "query.js", "explorer.js", "tools.js",
       "service-config.js", "service-client.js", "projects.js", "research.js",
-      "assistant.js", "systems/echarts.min.js", "systems/systems.js",
+      "assistant.js",
     ];
     // The shell has authenticated the password. Fetch and decrypt startup assets in
     // parallel, then execute scripts in their original dependency order.
