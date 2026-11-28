@@ -39,11 +39,13 @@
         f("kt_type", "类型", "text", { width: 100 }),
         f("kt_country", "国家", "text", { width: 90 }),
         f("kt_station", "驻地", "text", { width: 110 }),
+        f("kt_establish_time", "成立时间", "text", { width: 120 }),
+        f("kt_superior_dept", "上级机构", "text", { width: 180 }),
         f("kt_website", "官网", "url", { width: 200 }),
         f("kt_profile", "简介", "textarea", { width: 300, rows: 3 }),
         f("details_tags", "标签", "tags", { width: 180 })
       ],
-      columns: ["kt_org_name", "kt_org_name_en", "kt_org_short_name", "kt_type", "kt_country", "kt_station", "kt_website", "kt_profile", "details_tags"]
+      columns: ["kt_org_name", "kt_org_name_en", "kt_org_short_name", "kt_type", "kt_country", "kt_station", "kt_establish_time", "kt_superior_dept", "kt_website", "kt_profile", "details_tags"]
     },
     {
       code: "T02", label: "职能风险", globalName: "ZGCLAB_INST_T02", file: "T02_function_risk.js",
@@ -59,12 +61,13 @@
       code: "T03", label: "关联风险", globalName: "ZGCLAB_INST_T03", file: "T03_relation_risk.js",
       fields: [
         f("risk_point", "风险点", "text", { required: true, width: 180 }),
-        f("relationship", "关联关系", "text", { width: 140 }),
+        f("org_name", "关联机构", "text", { width: 180 }),
+        f("relationship", "关联关系", "text", { width: 160 }),
         f("risk_desc", "风险描述", "textarea", { width: 320, rows: 3 }),
         f("risk_level", "风险等级", "select", { required: true, options: ["高", "中", "低"], width: 100 }),
         f("discover_time", "发现时间", "date", { width: 120 })
       ],
-      columns: ["risk_point", "relationship", "risk_desc", "risk_level", "discover_time", "confidence"]
+      columns: ["risk_point", "org_name", "relationship", "risk_desc", "risk_level", "discover_time", "confidence"]
     },
     {
       code: "T04", label: "持有数据风险", globalName: "ZGCLAB_INST_T04", file: "T04_held_data_risk.js",
@@ -197,9 +200,11 @@
         f("start_date", "开始日期", "date", { width: 120 }),
         f("end_date", "结束日期", "date", { width: 120 }),
         f("location", "举办地点", "text", { width: 140 }),
+        f("organizers", "主办方", "text", { width: 180 }),
+        f("participant_organizations", "参会机构", "text", { width: 180 }),
         f("participants", "参会人员", "text", { width: 180 })
       ],
-      columns: ["conference_name", "conference_type", "organization_roles", "topic", "start_date", "end_date", "location", "participants", "source_url"]
+      columns: ["conference_name", "conference_type", "organization_roles", "topic", "start_date", "end_date", "location", "organizers", "participant_organizations", "participants", "source_url"]
     }
   ];
 

@@ -27,8 +27,8 @@ FILES = {
 }
 RISK_FIELDS = "risk_point risk_desc risk_level discover_time"
 DISPLAY_FIELDS = {
-    "T01": "kt_org_name kt_org_name_en kt_org_short_name kt_type kt_country kt_station kt_website kt_profile details_tags",
-    "T02": RISK_FIELDS, "T03": RISK_FIELDS + " relationship",
+    "T01": "kt_org_name kt_org_name_en kt_org_short_name kt_type kt_country kt_station kt_establish_time kt_superior_dept kt_website kt_profile details_tags",
+    "T02": RISK_FIELDS, "T03": RISK_FIELDS + " org_name relationship",
     "T04": RISK_FIELDS, "T05": RISK_FIELDS,
     "T06": "dept_name dept_manager dept_function tag",
     "T07": "person_name position staff_status career_exp",
@@ -39,7 +39,7 @@ DISPLAY_FIELDS = {
     "T12": "entity_name shareholding_ratio business_description investment_time",
     "T13": "fund_name funding_source investment_approver investment_preference portfolio_organizations",
     "T14": "party_a party_b cooperation_status tags time_period",
-    "T15": "conference_name conference_type organization_roles topic start_date end_date location participants",
+    "T15": "conference_name conference_type organization_roles topic start_date end_date location organizers participant_organizations participants",
 }
 IDENTITIES = {
     "T01": ("kt_org_name", "kt_org_name_en"), "T02": ("risk_point",),
