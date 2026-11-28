@@ -978,6 +978,25 @@
       }).join("") + '</ol></details>';
   }
 
+  function legalEntitySources(def, ktId, raw) {
+    var profiles = raw.organization_profiles;
+    var entry = profiles && profiles.legal_entity_observations && profiles.legal_entity_observations[String(ktId)];
+    if (def.code !== "T01" || !entry || !validLink(entry.url)) return "";
+    var labels = {
+      legal_entity_name: "法律主体",
+      trading_or_operating_name: "对外使用名称",
+      legal_entity_creation_day: "法人创建日期（GLEIF）",
+      registry_number: "州登记编号",
+      lei: "LEI"
+    };
+    var items = Object.keys(labels).map(function (key) {
+      return '<li data-field="' + esc(key) + '">' + esc(labels[key]) + ' ' + esc(entry[key]) + '</li>';
+    }).join("");
+    return '<details class="zga-regulatory-sources zga-legal-entity-sources"><summary>法人身份与创建记录</summary><ul>' +
+      items + '</ul><p><a href="' + esc(entry.url) +
+      '" target="_blank" rel="noopener noreferrer">GLEIF 原件</a></p></details>';
+  }
+
   function historicalOwnershipSources(def, ktId, raw) {
     var dataset = raw.ownership_disclosures;
     var history = dataset && dataset.historical_affiliations && dataset.historical_affiliations[String(ktId)];
@@ -1115,7 +1134,7 @@
       ' 条 · 展示 ' + esc(review.shown) + ' 条 · 证据片段 ' + esc(review.passages) +
       ' 个 · 复核 ' + esc(review.reviewed) + ' 个</p>' + legal + gaps + intake + tables +
       governancePolicySources(def, ktId, raw) + regulatorySources(def, ktId, raw) +
-      historicalOwnershipSources(def, ktId, raw) + '</aside>';
+      historicalOwnershipSources(def, ktId, raw) + legalEntitySources(def, ktId, raw) + '</aside>';
   }
 
   function metaItem(label, value) {

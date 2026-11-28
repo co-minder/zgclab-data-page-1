@@ -63,6 +63,7 @@ PUBLIC_FIELD_SOURCE_FIELDS = {
     "T12": ("control_basis", "shareholding_ratio", "ownership_structure_as_of"),
     "T07": ("appointment_announced_day", "appointment_effective_day", "staff_status", "current_org"),
     "T13": ("fund_management_body", "fund_announced_date", "funding_source"),
+    "T14": ("time_period",),
 }
 IDENTITIES = {
     "T01": ("kt_org_name", "kt_org_name_en"), "T02": ("risk_point",),
@@ -548,6 +549,47 @@ def governance_filings(root, checksums, entry, approved_scope):
     return result
 
 
+def kharon_legal_entity_observations(root, checksums, entry, approved_scope):
+    data = authenticated_file(root, checksums, "raw-observations/organization_profiles.jsonl")
+    if digest(data) != entry["jsonl_sha256"]:
+        raise ValueError("Organization evidence differs from the raw manifest")
+    kid = 1055920
+    lei = "254900UHM6K5676L4822"
+    url = f"https://api.gleif.org/api/v1/lei-records/{lei}"
+    sid = "enrichment:1055920:592f64e98b64380dfb683ae7"
+    sha = "6e28bb702138990a90e74da44adeae8a62b06104847ecfa62d996e407ab249c7"
+    specs = {
+        "legal_entity_name": ("/data/attributes/entity/legalName/name", "1NTEGER, LLC"),
+        "trading_or_operating_name": ("/data/attributes/entity/otherNames/0/name", "Kharon"),
+        "legal_entity_creation_day": ("/data/attributes/entity/creationDate", "2016-01-05T00:00:00Z"),
+        "registry_number": ("/data/attributes/entity/registeredAs", "5928862"),
+        "lei": ("/data/id", lei),
+    }
+    observations = {}
+    for line in data.splitlines():
+        row = json.loads(line)
+        if (row.get("_audit") or {}).get("extraction_method") != "official_gleif_legal_entity_creation":
+            continue
+        identity = (row.get("ktid"), row.get("source_id"), row.get("source_url"), row.get("source_sha256"),
+                    row.get("observation_key"), row.get("hash_basis"), row.get("_target_tab"))
+        expected = (kid, sid, url, sha, f"kharon-gleif-legal-entity:{lei}", "sealed_original", None)
+        if (kid not in approved_scope or observations or identity != expected
+                or row.get("values") != {"organization_name": "1NTEGER, LLC", "evidence_url": url}):
+            raise ValueError("Unexpected legal entity observation for Kharon")
+        fields, refs = row["source_fields"], row["source_field_evidence"]
+        output = {"url": url}
+        for field, (location, literal) in specs.items():
+            ref = refs[field]
+            reference = tuple(ref.get(key) for key in
+                              ("source_id", "source_sha256", "source_url", "locator_type", "pointer", "source_literal"))
+            value = literal[:10] if field == "legal_entity_creation_day" else literal
+            if reference != (sid, sha, url, "json_pointer", location, literal) or fields.get(field) != value:
+                raise ValueError("Kharon legal entity observation differs from its GLEIF original")
+            output[field] = value
+        observations[kid] = output
+    return observations
+
+
 def source_tables(root, checksums, approved_scope, coverage):
     sources = {}
     for name, entry in coverage.get("source_tables", {}).items():
@@ -589,6 +631,10 @@ def source_tables(root, checksums, approved_scope, coverage):
         }
         if name == "regulatory_dispositions":
             sources[name]["facts"] = regulatory_source_rows(root, checksums, entry, approved_scope)
+        if name == "organization_profiles":
+            identities = kharon_legal_entity_observations(root, checksums, entry, approved_scope)
+            if identities:
+                sources[name]["legal_entity_observations"] = identities
         if name == "policy_findings":
             filings = governance_filings(root, checksums, entry, approved_scope)
             if filings:
