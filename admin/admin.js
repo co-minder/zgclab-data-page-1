@@ -198,6 +198,7 @@
         f("intermediate_controller", "中间控制者", "text", { width: 160 }),
         f("country", "所在国家或地区", "text", { width: 130 }),
         f("shareholding_ratio", "持股比例", "text", { width: 100 }),
+        f("ownership_structure_as_of", "持股结构时点", "date", { width: 130 }),
         f("statement_fiscal_period_end", "申报期末", "date", { width: 120 }),
         f("financial_separation_day", "财务分离生效日", "date", { width: 140 }),
         f("consolidation_report_date", "并表快照日", "date", { width: 120 }),
@@ -205,7 +206,7 @@
         f("business_description", "业务描述", "textarea", { width: 260, rows: 3 }),
         f("investment_time", "投资时间", "text", { width: 120 })
       ],
-      columns: ["entity_name", "control_basis", "intermediate_controller", "country", "shareholding_ratio",
+      columns: ["entity_name", "control_basis", "intermediate_controller", "country", "shareholding_ratio", "ownership_structure_as_of",
         "statement_fiscal_period_end", "financial_separation_day", "consolidation_report_date", "consolidation_source_url", "business_description", "investment_time", "confidence", "source_url"]
     },
     {
@@ -899,17 +900,28 @@
     var gaps = (open.length ? '<p>待补字段 ' + esc(open.join("、")) + '</p>' : '') +
       (partial.length ? '<p>部分记录待补 ' + esc(partial.join("、")) + '</p>' : '');
     var raw = archiveVerification().source_tables || {};
-    var rawRows = Object.keys(raw).filter(function (name) {
-      return !raw[name].tabs || raw[name].tabs.indexOf(def.code) >= 0;
-    }).map(function (name) {
-      var table = raw[name];
-      var count = table.by_ktid ? String(table.by_ktid[String(ktId)] || 0) + " 条（本机构）"
-        : String(table.rows) + " 条（名单合计）";
-      return '<li><code>' + esc(name) + '</code> · ' + esc(count) +
-        (table.admitted == null ? '' : ' · ' + esc(table.admitted) + ' 条材料进入证据核查') +
-        (table.columns ? '<br>字段 ' + esc(table.columns.join("、")) : '') + '</li>';
-    }).join("");
-    var tables = rawRows ? '<details><summary>查看采集源表</summary><ul>' + rawRows + '</ul></details>' : '';
+    var names = Object.keys(raw);
+    var intakeTables = names.filter(function (name) { return !raw[name].by_ktid; });
+    var typedTables = names.filter(function (name) { return raw[name].by_ktid; });
+    function tableRows(tableNames) {
+      return tableNames.map(function (name) {
+        var table = raw[name];
+        var count = table.by_ktid ? String(table.by_ktid[String(ktId)] || 0) + " 条（本机构）"
+          : String(table.rows) + " 条（名单合计）";
+        return '<li><code>' + esc(name) + '</code> · ' + esc(count) +
+          (table.admitted == null ? '' : ' · ' + esc(table.admitted) + ' 条材料进入证据核查') +
+          (table.columns ? '<br>字段 ' + esc(table.columns.join("、")) : '') + '</li>';
+      }).join("");
+    }
+    var relevantTyped = typedTables.filter(function (name) {
+      return raw[name].tabs.indexOf(def.code) >= 0;
+    });
+    var tables = names.length ? '<details><summary>查看采集源表</summary>' +
+      (intakeTables.length ? '<p>原件采集归档 ' + esc(intakeTables.length) + ' 类</p><ul>' +
+        tableRows(intakeTables) + '</ul>' : '') +
+      (typedTables.length ? '<p>结构化原始观测 ' + esc(typedTables.length) + ' 类，本栏关联 ' +
+        esc(relevantTyped.length) + ' 类</p>' : '') +
+      (relevantTyped.length ? '<ul>' + tableRows(relevantTyped) + '</ul>' : '') + '</details>' : '';
     var sourceChecklist = (archiveVerification().collection_checklist || {})[String(ktId)] || [];
     var sourceStatus = {
       admitted_source_present: "有已归档原件",

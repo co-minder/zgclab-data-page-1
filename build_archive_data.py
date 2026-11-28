@@ -50,7 +50,7 @@ DISPLAY_FIELDS = {
     "T09": "asset_type asset_desc network_assets observed_date",
     "T10": "shareholder_name institution_nature business_description investment_preference other_summary shareholding shareholding_ratio investment_time tags",
     "T11": "funder_name award_program award_year statement_fiscal_period_end assistance_purpose institution_nature business_description activity_preference other_summary funding_time funder_amount tags",
-    "T12": "entity_name control_basis intermediate_controller country shareholding_ratio consolidation_report_date consolidation_source_url statement_fiscal_period_end financial_separation_day business_description investment_time",
+    "T12": "entity_name control_basis intermediate_controller country shareholding_ratio ownership_structure_as_of consolidation_report_date consolidation_source_url statement_fiscal_period_end financial_separation_day business_description investment_time",
     "T13": ("fund_name funding_source fund_management_body investment_approver investment_preference portfolio_organizations "
             "fund_announced_date endowment_reporting_period_end"),
     "T14": "party_a party_b cooperation_status tags time_period",
@@ -58,9 +58,9 @@ DISPLAY_FIELDS = {
 }
 PUBLIC_FIELD_SOURCE_FIELDS = {
     "T08": ("location", "job_requirement", "org_name"),
-    "T12": ("control_basis", "shareholding_ratio"),
+    "T12": ("control_basis", "shareholding_ratio", "ownership_structure_as_of"),
     "T07": ("appointment_announced_day", "appointment_effective_day", "staff_status"),
-    "T13": ("fund_management_body", "fund_announced_date"),
+    "T13": ("fund_management_body", "fund_announced_date", "funding_source"),
 }
 IDENTITIES = {
     "T01": ("kt_org_name", "kt_org_name_en"), "T02": ("risk_point",),
