@@ -165,11 +165,13 @@
         f("other_summary", "其他摘要", "textarea", { width: 220, rows: 3 }),
         f("award_program", "资助项目", "text", { width: 210 }),
         f("award_year", "授予年份", "text", { width: 96 }),
+        f("statement_fiscal_period_end", "申报期末", "date", { width: 120 }),
+        f("assistance_purpose", "援助用途", "text", { width: 220 }),
         f("funding_time", "资助时间", "text", { width: 120 }),
         f("funder_amount", "资助金额", "text", { width: 120 }),
         f("tags", "标签", "tags", { width: 180 })
       ],
-      columns: ["funder_name", "award_program", "award_year", "institution_nature", "business_description", "activity_preference", "other_summary", "funding_time", "funder_amount", "tags", "source_url"]
+      columns: ["funder_name", "award_program", "award_year", "statement_fiscal_period_end", "assistance_purpose", "institution_nature", "business_description", "activity_preference", "other_summary", "funding_time", "funder_amount", "tags", "source_url"]
     },
     {
       code: "T12", label: "下属机构与控制关系", globalName: "ZGCLAB_INST_T12", file: "T12_controlled_entity.js",
@@ -177,9 +179,10 @@
         f("entity_name", "机构名称", "text", { width: 180 }),
         f("control_basis", "关系依据", "select", {
           width: 130,
-          options: ["explicit_control", "indirect_control", "subsidiary", "ultimate_parent_undertaking", "direct_consolidation", "ultimate_consolidation"],
+          options: ["explicit_control", "direct_control", "indirect_control", "subsidiary", "ultimate_parent_undertaking", "direct_consolidation", "ultimate_consolidation"],
           valueLabels: {
             explicit_control: "明示控制",
+            direct_control: "申报直接控制",
             indirect_control: "间接控制",
             subsidiary: "申报列明下属",
             ultimate_parent_undertaking: "财报披露最终母公司关系",
@@ -808,6 +811,55 @@
       '<tbody>' + body + '</tbody></table></div>';
   }
 
+  function regulatorySources(def, ktId, raw) {
+    var dataset = raw.regulatory_dispositions;
+    var facts = dataset && dataset.facts && dataset.facts[String(ktId)];
+    if (!facts || dataset.tabs.indexOf(def.code) < 0) return "";
+    var kinds = {
+      adjudicated_merits: "已确认事实", court_judgment_on_penalty: "罚款金额裁判",
+      cease_and_desist_order: "停止令", civil_money_penalty_order: "民事罚款令",
+      cease_and_desist_termination: "停止令终止"
+    };
+    var statuses = {
+      final_for_this_provision: "该条款的认定已终局",
+      issued_before_adjudication: "文件载明未经裁判认定",
+      fine_reduced_in_judgment: "该判决所列调减金额",
+      ordered_by_consent: "经同意发布", penalty_assessed_by_consent: "经同意作出罚款决定",
+      order_terminated: "对应停止令已终止"
+    };
+    var labels = {
+      issuer: "签发机关", subject_legal_name: "法律主体", merits_status: "事实认定状态",
+      disposition_status_at_event: "文件载明的处分状态", conduct_from: "行为起始月",
+      conduct_through: "行为结束月", context_period_literal: "文件记载的背景期间",
+      decision_issued_on: "决定日期", finality_reported_on: "终局确认公开日",
+      regulatory_effective_on: "生效日", termination_on: "终止日", published_notice_on: "公告日"
+    };
+    function refs(urls) {
+      return (urls || []).filter(validLink).map(function (url, index) {
+        return ' <a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">原件' +
+          (urls.length > 1 ? ' ' + esc(index + 1) : '') + '</a>';
+      }).join("");
+    }
+    return '<details class="zga-regulatory-sources"><summary>已核对的监管原件（' + esc(facts.length) +
+      ' 条）</summary><ol>' + facts.map(function (fact) {
+        var sources = fact.sources || {};
+        var title = kinds[fact.event_kind] + " · " + fact.case_id;
+        if (fact.operative_section) title += " · " + fact.operative_section;
+        var items = Object.keys(labels).filter(function (key) {
+          return fact[key] != null;
+        }).map(function (key) {
+          return '<li>' + esc(labels[key]) + ' ' + esc(statuses[fact[key]] || fact[key]) +
+            refs(sources[key]) + '</li>';
+        });
+        if (fact.penalty_amount != null && fact.penalty_currency) {
+          items.push('<li>文件列明罚款 ' + esc(Number(fact.penalty_amount).toLocaleString("en-US")) +
+            ' ' + esc(fact.penalty_currency) + refs(sources.penalty_amount) + '</li>');
+        }
+        return '<li><strong>' + esc(title) + '</strong>' + refs(sources.operative_section || sources.case_id) +
+          '<ul>' + items.join("") + '</ul></li>';
+      }).join("") + '</ol></details>';
+  }
+
   function verificationPanel(def, ktId) {
     var review = verifiedCell(ktId, def.code);
     if (!review) return "";
@@ -872,7 +924,8 @@
     return '<aside class="zga-verification" aria-label="来源与核验">' +
       '<p><strong>' + esc(status) + '</strong> · 核验 ' + esc(review.verified) +
       ' 条 · 展示 ' + esc(review.shown) + ' 条 · 证据片段 ' + esc(review.passages) +
-      ' 个 · 复核 ' + esc(review.reviewed) + ' 个</p>' + legal + gaps + intake + tables + '</aside>';
+      ' 个 · 复核 ' + esc(review.reviewed) + ' 个</p>' + legal + gaps + intake + tables +
+      regulatorySources(def, ktId, raw) + '</aside>';
   }
 
   function metaItem(label, value) {

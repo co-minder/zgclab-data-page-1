@@ -27,6 +27,7 @@ FILES = {
 }
 RISK_FIELDS = "risk_point risk_desc risk_level discover_time"
 RAW_TABLE_REFERENCE_TABS = {
+    "regulatory_dispositions": ("T02", "T03", "T04", "T05"),
     "financial_filing_facts": ("T01",),
     "statutory_registration_events": ("T01",),
     "records_governance_documents": ("T04",),
@@ -47,7 +48,7 @@ DISPLAY_FIELDS = {
     "T08": "job_position job_content job_requirement location publish_date application_deadline",
     "T09": "asset_type asset_desc network_assets observed_date",
     "T10": "shareholder_name institution_nature business_description investment_preference other_summary shareholding shareholding_ratio investment_time tags",
-    "T11": "funder_name award_program award_year institution_nature business_description activity_preference other_summary funding_time funder_amount tags",
+    "T11": "funder_name award_program award_year statement_fiscal_period_end assistance_purpose institution_nature business_description activity_preference other_summary funding_time funder_amount tags",
     "T12": "entity_name control_basis intermediate_controller country shareholding_ratio consolidation_report_date consolidation_source_url statement_fiscal_period_end business_description investment_time",
     "T13": ("fund_name funding_source investment_approver investment_preference portfolio_organizations "
             "fund_announced_date endowment_reporting_period_end"),
@@ -252,13 +253,75 @@ def publication_row(row):
                     or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", public.get("investment_time", ""))):
                 raise ValueError("Transaction closing date is missing its exact source or basis")
             public["investment_time_evidence"] = {"kind": kind, "url": url}
-    if tab == "T12" and (reporting_end := public.get("statement_fiscal_period_end")):
+    if tab in {"T11", "T12"} and (reporting_end := public.get("statement_fiscal_period_end")):
         sources = {url for cite in row["citations"]
                    if cite.get("field_locations", {}).get("statement_fiscal_period_end")
                    and (url := public_url(cite.get("url")))}
         if len(sources) != 1 or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", reporting_end):
             raise ValueError("Disclosed reporting period end has no unique public source")
         public["reporting_period_source_url"], = sources
+    return public
+
+
+REGULATORY_EVENTS = {
+    "adjudicated_merits", "court_judgment_on_penalty", "cease_and_desist_order",
+    "civil_money_penalty_order", "cease_and_desist_termination",
+}
+REGULATORY_DISPLAY_FIELDS = (
+    "issuer", "subject_legal_name", "case_id", "operative_section", "merits_status",
+    "disposition_status_at_event", "conduct_from", "conduct_through", "context_period_literal",
+    "decision_issued_on", "finality_reported_on", "regulatory_effective_on", "termination_on",
+    "published_notice_on", "penalty_amount", "penalty_currency",
+)
+
+
+def regulatory_source_rows(root, checksums, entry, approved_scope):
+    payload = authenticated_file(root, checksums, "raw-observations/regulatory_dispositions.jsonl")
+    if digest(payload) != entry["jsonl_sha256"]:
+        raise ValueError("Regulatory facts are outside the sealed raw table")
+    records = [json.loads(line) for line in payload.splitlines()]
+    if len(records) != count(entry["rows"]) or entry["targets"]:
+        raise ValueError("Regulatory facts must be source observations only")
+    counts = Counter()
+    seen = set()
+    public = {}
+    for row in records:
+        kid = row["ktid"]
+        identity = row["observation_key"]
+        fields, evidence = row["values"], row["field_evidence"]
+        if (kid not in approved_scope or identity in seen or row["_target_tab"] is not None
+                or fields.get("event_kind") not in REGULATORY_EVENTS or set(fields) != set(evidence)):
+            raise ValueError("Invalid regulatory source fact")
+        counts[kid] += 1
+        seen.add(identity)
+        sources = {}
+        output = {"event_kind": fields["event_kind"]}
+        for field in REGULATORY_DISPLAY_FIELDS:
+            if field not in fields:
+                continue
+            value = display_value(fields[field])
+            if value is None:
+                raise ValueError("Missing or private regulatory display value")
+            output[field] = value
+            field_sources = []
+            for ref in [evidence[field], *row.get("supporting_field_evidence", {}).get(field, ())]:
+                url = public_url(ref["source_url"])
+                if not url or not SHA.fullmatch(ref["source_sha256"]):
+                    raise ValueError("Regulatory source field is missing its original")
+                page = ref.get("physical_page")
+                if page is not None:
+                    if type(page) is not int or page <= 0 or "#" in url:
+                        raise ValueError("Invalid PDF regulatory source location")
+                    url += f"#page={page}"
+                if url not in field_sources:
+                    field_sources.append(url)
+            sources[field] = field_sources
+        if not {"issuer", "subject_legal_name", "case_id"} <= set(output):
+            raise ValueError("Regulatory source lacks its subject and official docket")
+        output["sources"] = sources
+        public.setdefault(kid, []).append(output)
+    if any(counts[kid] != count(entry["by_ktid"][str(kid)]) for kid in approved_scope):
+        raise ValueError("Regulatory source scope differs from the manifest")
     return public
 
 
@@ -301,6 +364,8 @@ def source_tables(root, checksums, approved_scope, coverage):
             "by_ktid": by_ktid,
             "columns": [column for column in columns if column not in RAW_INTERNAL_COLUMNS],
         }
+        if name == "regulatory_dispositions":
+            sources[name]["facts"] = regulatory_source_rows(root, checksums, entry, approved_scope)
     return sources
 
 
