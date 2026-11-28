@@ -749,6 +749,22 @@
             content = '<a href="' + esc(entry.row.founding_source_url) + '" target="_blank" rel="noopener noreferrer">' +
               esc(value) + '</a>';
           }
+          var headEvidence = verified && key === "dept_manager" && entry.row.dept_manager_evidence;
+          if (headEvidence && value && validLink(headEvidence.url)) {
+            var dateLabel = headEvidence.meaning === "issuer_explicit_as_of" ? "年报名录时点" : "官方目录观察日";
+            content = '<a href="' + esc(headEvidence.url) + '" target="_blank" rel="noopener noreferrer" title="' +
+              esc(headEvidence.role) + '">' + esc(value) + '</a><br><small class="zga-muted">' +
+              esc(dateLabel + " " + headEvidence.day) + '</small>';
+          }
+          var statusEvidence = verified && key === "staff_status" && entry.row.staff_status_evidence;
+          if (statusEvidence && validLink(statusEvidence.url)) {
+            var former = statusEvidence.status === "former";
+            var statusLabel = former ? "离任" : "官网列为现职";
+            var dayLabel = former ? "生效日" : "观察日";
+            content = '<a href="' + esc(statusEvidence.url) + '" target="_blank" rel="noopener noreferrer">' +
+              esc(statusLabel) + '</a><br><small class="zga-muted">' +
+              esc(dayLabel + " " + statusEvidence.day) + '</small>';
+          }
           cells.push('<td>' + content + '</td>');
         });
         cells.push('<td class="zga-ops">' + rowOps(def.code, entry.key) + '</td>');

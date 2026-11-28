@@ -195,6 +195,25 @@ def publication_row(row):
     else:
         public["source_url"] = links[0]
     public["source_urls"] = links[:6]
+    if tab == "T06" and public.get("dept_manager"):
+        snapshots = []
+        for cite in row["citations"]:
+            proof = cite.get("role_snapshot", {})
+            if (proof.get("archive_unit") != fields.get("dept_name") or
+                    not cite.get("field_locations", {}).get("dept_manager")):
+                continue
+            role = display_value(proof.get("source_role"))
+            day = proof.get("observed_or_reported_day")
+            meaning = proof.get("date_meaning")
+            origin = public_url(cite.get("url"))
+            if (not role or not isinstance(day, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) or
+                    meaning not in {"issuer_explicit_as_of", "sealed_directory_observed_on"} or not origin):
+                raise ValueError("Department head snapshot is incomplete")
+            snapshots.append({"role": role, "day": day, "meaning": meaning, "url": origin})
+        if len(snapshots) > 1:
+            raise ValueError("Department head snapshot is ambiguous")
+        if snapshots:
+            public["dept_manager_evidence"] = snapshots[0]
     return public
 
 
@@ -262,6 +281,38 @@ def profile_source_links(receipts):
     return links
 
 
+def officer_status_links(root, checksums, receipts):
+    approved = {}
+    for receipt in receipts:
+        if (receipt["tab"], receipt["field"], receipt.get("round")) != (
+                "T07", "staff_status", "verified_issuer_officer_disclosure"):
+            continue
+        evidence, = receipt["evidence"]
+        approved[evidence["observation_key"]] = (receipt["ktid"], receipt["value"], evidence)
+    snapshots = {}
+    if not approved:
+        return snapshots
+    raw_path = "raw-observations/public_professional_roles.jsonl"
+    for line in authenticated_file(root, checksums, raw_path).splitlines():
+        row = json.loads(line)
+        expected = approved.pop(row["observation_key"], None)
+        if expected is None:
+            continue
+        ktid, role, evidence = expected
+        if (ktid, role, evidence["source_id"], evidence["source_sha256"]) != (
+                row["ktid"], row["values"].get("role_status"), row["source_id"], row["source_sha256"]):
+            raise ValueError("Public career status differs from its raw field evidence")
+        day = row["values"].get("effective_day") if role == "former" else row["source_fields"].get("observed_day")
+        origin = public_url(row["source_url"])
+        if (role not in {"current", "former"} or not origin or not isinstance(day, str)
+                or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day)):
+            raise ValueError("Public career status has an unverified date or source")
+        snapshots[ktid, row["source_id"]] = {"status": role, "day": day, "url": origin}
+    if approved:
+        raise ValueError("An officer status receipt has no approved original observation")
+    return snapshots
+
+
 def read_delivery(root, preview):
     manifest = json.loads((root / "delivery.json").read_bytes())
     sums = manifest["files"]
@@ -284,6 +335,7 @@ def read_delivery(root, preview):
     counts = Counter()
     published = {tab: [] for tab in FILES}
     profile_links = profile_source_links(receipts)
+    officer_links = officer_status_links(root, sums, receipts)
     for row in delivery:
         kid, tab = row["ktid"], row["tab"]
         key = f"{kid}/{tab}"
@@ -304,6 +356,13 @@ def read_delivery(root, preview):
                 founding = profile_links[kid].get(("kt_establish_time", projection.get("kt_establish_time")), ())
                 if founding:
                     projection["founding_source_url"] = founding[0]
+            if tab == "T07":
+                matching = [officer_links[kid, ref["source_id"]] for ref in row["citations"]
+                            if (kid, ref["source_id"]) in officer_links]
+                if len(matching) > 1:
+                    raise ValueError("A public role has more than one accepted status proof")
+                if matching:
+                    projection["staff_status_evidence"] = matching[0]
             published[tab].append(projection)
     for key, cell in cells.items():
         if count(cell["rows"]) != counts[key]:
