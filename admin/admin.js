@@ -195,7 +195,7 @@
         f("entity_name", "机构名称", "text", { width: 180 }),
         f("control_basis", "关系依据", "select", {
           width: 130,
-          options: ["explicit_control", "direct_control", "indirect_control", "subsidiary", "ultimate_parent_undertaking", "direct_consolidation", "ultimate_consolidation", "historical_accounting_consolidation"],
+          options: ["explicit_control", "direct_control", "indirect_control", "subsidiary", "ultimate_parent_undertaking", "direct_consolidation", "ultimate_consolidation", "historical_accounting_consolidation", "historical_direct_control_disclosure"],
           valueLabels: {
             explicit_control: "明示控制",
             direct_control: "申报直接控制",
@@ -204,7 +204,8 @@
             ultimate_parent_undertaking: "财报披露最终母公司关系",
             direct_consolidation: "直接会计并表",
             ultimate_consolidation: "最终会计并表",
-            historical_accounting_consolidation: "历史会计并表"
+            historical_accounting_consolidation: "历史会计并表",
+            historical_direct_control_disclosure: "历史直接控制（申报期）"
           }
         }),
         f("intermediate_controller", "中间控制者", "text", { width: 160 }),
@@ -991,7 +992,7 @@
       return '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(label) + '</a>';
     }
     return '<details class="zga-historical-ownership"><summary>历史产权与登记原始证据</summary>' +
-      '<p>财年申报与法人登记分别记录。当前业务关系以本栏目记录为准。</p>' +
+      '<p>财年申报记载历史控制关系，法人登记另载清算和注销日期。</p>' +
       '<ol><li><strong>IRS FY2025 申报</strong> ' + source(filing.url, "IRS 申报原件") + '<ul>' +
       datum("issuer", "申报主体", filing.issuer) +
       datum("reported_entity", "申报所列机构", filing.entity) +
