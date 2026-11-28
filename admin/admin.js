@@ -829,6 +829,7 @@
         official_calendar_scheduled_local_start_day: "日程排期",
         official_calendar_scheduled_local_end_day: "日程排期",
         official_event_page_venue_or_online_format: "官方排期地点／形式",
+        actual_virtual_audience_from_organizer_recap: "会后记录",
         confirmed_issuer_speaker: "会议发言纪要",
         past_tense_institutional_cohost: "会后记录",
         organizer_identified_by_scheduled_calendar: "官方排期",
