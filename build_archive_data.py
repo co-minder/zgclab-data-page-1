@@ -1160,6 +1160,15 @@ def verified_rsi_progress(path, root, approved_scope, cells, sources):
     }
     if any(latest.get(key) != value for key, value in measured.items()):
         raise ValueError("RSI progress measurements differ from the verified archive")
+    job_routing = progress.get("job_field_routing", {})
+    job_statuses = {
+        "qualified_typed_field", "inspect_exact_captured_detail", "no_admitted_exact_detail",
+        "no_single_posting_url", "ambiguous_posting_key", "conflicting_typed_values",
+        "field_has_no_typed_mapping",
+    }
+    if (not isinstance(job_routing, dict) or set(job_routing) - job_statuses
+            or any(type(value) is not int or value < 0 for value in job_routing.values())):
+        raise ValueError("RSI progress has an invalid job evidence summary")
     return progress
 
 

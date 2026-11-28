@@ -1381,6 +1381,26 @@
       ' 家机构的归档分布</summary>' + rsiTable("机构归档分布", headings, rows) + '</details>');
   }
 
+  function rsiJobFieldRouting(counts) {
+    var labels = [
+      ["qualified_typed_field", "已有可回填字段"],
+      ["inspect_exact_captured_detail", "已有岗位原页，待提取"],
+      ["no_admitted_exact_detail", "待补采岗位原页"],
+      ["no_single_posting_url", "现有链接为列表或缺岗位定位"],
+      ["ambiguous_posting_key", "岗位编号重复，待核对"],
+      ["conflicting_typed_values", "来源字段有冲突，待核对"],
+      ["field_has_no_typed_mapping", "待建立字段映射"]
+    ];
+    var rows = labels.filter(function (item) {
+      return Number.isSafeInteger(counts[item[0]]) && counts[item[0]] > 0;
+    }).map(function (item) {
+      return rsiRow(esc(item[1]), [rsiNumber(counts[item[0]])]);
+    });
+    return rows.length ? rsiSection("rsi-job-evidence", "招聘字段缺口与原件",
+      rsiTable("招聘字段缺口与原件", ["原件情况", "岗位 × 字段"], rows),
+      "同一个岗位缺多个字段时分别统计。") : "";
+  }
+
   function rsiPlannedSources(plans) {
     if (!plans.length) return "";
     var rows = plans.map(function (item) {
@@ -1441,6 +1461,7 @@
     html += rsiRoundHistory(rounds, ids.length * TABS.length);
     html += rsiCollectionMatrix(progress.collection_by_institution || {}, ids,
       archives.map(function (entry) { return entry[0]; }), labels);
+    html += rsiJobFieldRouting(progress.job_field_routing || {});
     html += rsiPlannedSources(Array.isArray(progress.next_sources) ? progress.next_sources : []);
     mount(html + '</div>');
   }
