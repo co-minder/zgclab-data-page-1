@@ -764,11 +764,16 @@
       ' 类）</summary><ul>' + sourceChecklist.map(function (family) {
         var links = (family.sources || []).filter(validLink).map(function (url, i) {
           return '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">原件 ' + esc(i + 1) + '</a>';
-        }).join(" · ");
+        });
+        var visibleLinks = links.slice(0, 3).join(" · ");
+        var extraLinks = links.length > 3 ? '<details><summary>其余 ' + esc(links.length - 3) +
+          ' 份原件</summary><div>' + links.slice(3).join(" · ") + '</div></details>' : '';
         return '<li><strong>' + esc(family.name) + '</strong> · ' + esc(sourceStatus[family.status] || "待核验") +
           ' · ' + esc(family.count) + ' 份可用原件' +
+          (family.rendered ? ' · ' + esc(family.rendered) + ' 份浏览器快照' : '') +
           '<br>采集字段 ' + esc((family.fields || []).join("、")) +
-          '<br>获取方式 ' + esc((family.methods || []).join("、")) + (links ? '<br>' + links : '') + '</li>';
+          '<br>获取方式 ' + esc((family.methods || []).join("、")) +
+          (visibleLinks ? '<br>' + visibleLinks : '') + extraLinks + '</li>';
       }).join("") + '</ul></details>' : '';
     var applicability = review.applicability || {};
     var authority = validLink(applicability.source)

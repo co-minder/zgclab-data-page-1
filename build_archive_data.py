@@ -307,11 +307,13 @@ def collection_checklist(root, approved_scope):
             raise ValueError("Duplicated collection checklist family")
         links = list(dict.fromkeys(url for doc in row["documents"]
             if (doc["evidence_policy"] == "evidence" or doc.get("visual_verified"))
-            and (url := public_url(doc["url"]))))[:3]
+            and (url := public_url(doc["url"]))))
         entries[family] = {
             "name": display_value(row["source_name"]), "status":row["status"], "count":count(row["admitted_count"]),
             "tabs":row["covered_tabs"], "fields":display_value(row["expected_raw_fields"]),
             "methods":display_value(row["methods"]), "sources":links,
+            "rendered":sum(1 for doc in row["documents"] if doc["evidence_policy"] == "evidence"
+                           and doc.get("capture_format") == "browser_rendered_dom"),
         }
     if set(grouped) != approved_scope or any(len(items)!=summary["source_families"] for items in grouped.values()):
         raise ValueError("Collection checklist does not cover the approved institutions and families")
