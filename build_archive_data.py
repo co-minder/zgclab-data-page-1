@@ -311,7 +311,7 @@ def publication_row(row):
 REGULATORY_EVENTS = {
     "adjudicated_merits", "court_judgment_on_penalty", "cease_and_desist_order",
     "civil_money_penalty_order", "cease_and_desist_termination", "records_disposition_case",
-    "appellate_judgment_reversal_remand",
+    "appellate_judgment_reversal_remand", "court_entered_consent_decree",
 }
 REGULATORY_DISPLAY_FIELDS = (
     "issuer", "subject_legal_name", "case_id", "operative_section", "merits_status",
@@ -486,6 +486,74 @@ def officer_status_links(root, checksums, receipts):
     return snapshots
 
 
+def statutory_control_links(root, checksums, receipts):
+    manifest_path = "raw-observations/manifest.json"
+    if manifest_path not in checksums:
+        return {}
+    table = "ownership_disclosures"
+    manifest = json.loads(authenticated_file(root, checksums, manifest_path))
+    entry = manifest["tables"].get(table)
+    if entry is None:
+        return {}
+    payload = authenticated_file(root, checksums, f"raw-observations/{table}.jsonl")
+    if digest(payload) != entry["jsonl_sha256"]:
+        raise ValueError("Statutory control source differs from sealed ownership disclosures")
+    qualified = {}
+    for line in payload.splitlines():
+        observation = json.loads(line)
+        if observation.get("source_fields", {}).get("statutory_relation_kind") != "administrative_subordination":
+            continue
+        if observation["values"].get("relation_type") == "explicit_control":
+            key = (observation["ktid"], observation["observation_key"])
+            if key in qualified:
+                raise ValueError("Statutory control observation is ambiguous")
+            qualified[key] = observation
+
+    links = {}
+    for receipt in receipts:
+        if receipt["tab"] != "T12" or receipt["field"] != "control_basis" or receipt["value"] != "explicit_control":
+            continue
+        kid = receipt["ktid"]
+        for ref in receipt["evidence"]:
+            if (ref.get("proof") != "typed_raw_observation" or ref.get("raw_table") != table
+                    or ref.get("raw_column") != "relation_type"):
+                continue
+            observation = qualified.get((kid, ref.get("observation_key")))
+            if observation is None:
+                continue
+            relation = observation["field_evidence"]["relation_type"]
+            qualifier = observation.get("source_field_evidence", {}).get("statutory_relation_kind", {})
+            source = (ref.get("source_id"), ref.get("source_sha256"), ref.get("url"))
+            if not source[0] or not SHA.fullmatch(source[1] or "") or not public_url(source[2]):
+                continue
+            if (source != (relation.get("source_id"), relation.get("source_sha256"), relation.get("source_url"))
+                    or source != (qualifier.get("source_id"), qualifier.get("source_sha256"), qualifier.get("source_url"))
+                    or ref.get("pointer") != relation.get("pointer") or not relation.get("pointer")
+                    or not qualifier.get("pointer")):
+                continue
+            name = observation["values"]["owned_entity_name"]
+            key = (kid, name, source[0], relation["pointer"])
+            links[key] = {"kind": "administrative_subordination", "url": source[2]}
+    return links
+
+
+def statutory_control_for_row(row, public, links):
+    if row["tab"] != "T12" or public.get("control_basis") != "explicit_control":
+        return None
+    linked_url = public.get("field_source_urls", {}).get("control_basis")
+    matches = [links[key] for cite in row["citations"]
+               if (key := (row["ktid"], public["entity_name"], cite.get("source_id"),
+                           cite.get("field_locations", {}).get("control_basis"))) in links
+               and links[key]["url"] == public_url(cite.get("url")) == linked_url]
+    if not matches:
+        return None
+    if any(match != matches[0] for match in matches[1:]):
+        raise ValueError("Statutory control requires one linked controlling source")
+    return matches[0]
+
+
+
+
 def read_delivery(root, preview):
     manifest = json.loads((root / "delivery.json").read_bytes())
     sums = manifest["files"]
@@ -509,6 +577,7 @@ def read_delivery(root, preview):
     published = {tab: [] for tab in FILES}
     profile_links = profile_source_links(receipts)
     officer_links = officer_status_links(root, sums, receipts)
+    control_links = statutory_control_links(root, sums, receipts)
     for row in delivery:
         kid, tab = row["ktid"], row["tab"]
         key = f"{kid}/{tab}"
@@ -519,6 +588,9 @@ def read_delivery(root, preview):
         counts[key] += 1
         projection = publication_row(row)
         if projection is not None:
+            control = statutory_control_for_row(row, projection, control_links)
+            if control:
+                projection["statutory_control_evidence"] = control
             if tab == "T01" and kid in profile_links:
                 links = list(dict.fromkeys(
                     link for field in T01_REGISTRY_FIELDS

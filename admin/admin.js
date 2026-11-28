@@ -758,7 +758,8 @@
   function renderField(def, row, key, verified) {
     var value = row[key];
     if (key === "source_url" && (verified || value == null) && row.source_urls) value = row.source_urls;
-    var content = cellHtml(value, resolveField(def, key));
+    var field = resolveField(def, key);
+    var content = cellHtml(value, field);
     if (verified && key === "kt_establish_time" && value && validLink(row.founding_source_url)) {
       content = '<a href="' + esc(row.founding_source_url) + '" target="_blank" rel="noopener noreferrer">' +
         esc(value) + '</a>';
@@ -770,10 +771,15 @@
         esc(headEvidence.role) + '">' + esc(value) + '</a><br><small class="zga-muted">' +
         esc(dateLabel + " " + headEvidence.day) + '</small>';
     }
-    var fieldSource = verified && row.field_source_urls && row.field_source_urls[key];
-    if (value && validLink(fieldSource)) {
-      content = '<a href="' + esc(fieldSource) + '" target="_blank" rel="noopener noreferrer">' +
-        esc(value) + '</a>';
+    var fieldSource = verified && row.field_source_urls && validLink(row.field_source_urls[key]);
+    var linkedText = fieldSource && displayValue(fieldValueLabel(value, field));
+    if (linkedText) {
+      var statutory = key === "control_basis" && value === "explicit_control" && row.statutory_control_evidence;
+      if (statutory && statutory.kind === "administrative_subordination" && statutory.url === fieldSource) {
+        linkedText += "（法定行政隶属）";
+      }
+      content = '<span class="zga-cell" title="' + esc(linkedText) + '"><a href="' +
+        esc(fieldSource) + '" target="_blank" rel="noopener noreferrer">' + esc(linkedText) + '</a></span>';
     }
     var statusEvidence = verified && key === "staff_status" && row.staff_status_evidence;
     if (statusEvidence && validLink(statusEvidence.url)) {
@@ -895,7 +901,8 @@
       adjudicated_merits: "已确认事实", court_judgment_on_penalty: "罚款金额裁判",
       cease_and_desist_order: "停止令", civil_money_penalty_order: "民事罚款令",
       cease_and_desist_termination: "停止令终止", records_disposition_case: "档案处置案件",
-      appellate_judgment_reversal_remand: "程序裁决，撤销并发回"
+      appellate_judgment_reversal_remand: "程序裁决，撤销并发回",
+      court_entered_consent_decree: "法院签发同意令"
     };
     var statuses = {
       final_for_this_provision: "该条款的认定已终局",
@@ -903,7 +910,8 @@
       fine_reduced_in_judgment: "该判决所列调减金额",
       ordered_by_consent: "经同意发布", penalty_assessed_by_consent: "经同意作出罚款决定",
       order_terminated: "对应停止令已终止", founded_records_case: "档案管理机关认定有依据", records_case_closed: "已结案",
-      reversed_and_remanded: "撤销并发回"
+      reversed_and_remanded: "撤销并发回",
+      consent_decree_ordered_by_court: "法院签发同意令", no_admission_of_liability: "未承认责任"
     };
     var labels = {
       issuer: "签发机关", subject_legal_name: "法律主体", merits_status: "事实认定状态",
