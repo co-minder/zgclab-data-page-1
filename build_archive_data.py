@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+from datetime import datetime
 from hashlib import sha256
 import ipaddress
 import json
@@ -44,16 +45,20 @@ DISPLAY_FIELDS = {
     "T02": RISK_FIELDS, "T03": RISK_FIELDS + " org_name relationship",
     "T04": RISK_FIELDS, "T05": RISK_FIELDS,
     "T06": "dept_name dept_manager dept_function tag parent_unit_name chart_as_of chart_period_label",
-    "T07": "person_name position staff_status career_exp",
+    "T07": "person_name position staff_status appointment_announced_day appointment_effective_day career_exp",
     "T08": "job_position job_content job_requirement location publish_date application_deadline",
     "T09": "asset_type asset_desc network_assets observed_date",
     "T10": "shareholder_name institution_nature business_description investment_preference other_summary shareholding shareholding_ratio investment_time tags",
     "T11": "funder_name award_program award_year statement_fiscal_period_end assistance_purpose institution_nature business_description activity_preference other_summary funding_time funder_amount tags",
     "T12": "entity_name control_basis intermediate_controller country shareholding_ratio consolidation_report_date consolidation_source_url statement_fiscal_period_end financial_separation_day business_description investment_time",
-    "T13": ("fund_name funding_source investment_approver investment_preference portfolio_organizations "
+    "T13": ("fund_name funding_source fund_management_body investment_approver investment_preference portfolio_organizations "
             "fund_announced_date endowment_reporting_period_end"),
     "T14": "party_a party_b cooperation_status tags time_period",
     "T15": "conference_name conference_type organization_roles topic start_date end_date location organizers participant_organizations participants",
+}
+PUBLIC_FIELD_SOURCE_FIELDS = {
+    "T07": ("appointment_announced_day", "appointment_effective_day", "staff_status"),
+    "T13": ("fund_management_body", "fund_announced_date"),
 }
 IDENTITIES = {
     "T01": ("kt_org_name", "kt_org_name_en"), "T02": ("risk_point",),
@@ -277,12 +282,27 @@ def publication_row(row):
         if len(sources) != 1 or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
             raise ValueError("Date of a filing period or separation has no unique public source")
         public[source_field], = sources
+    field_sources = {}
+    for field in PUBLIC_FIELD_SOURCE_FIELDS.get(tab, ()):
+        if field not in public:
+            continue
+        candidates = {
+            url for cite in row["citations"]
+            if isinstance(cite.get("field_locations", {}).get(field), str)
+            and cite["field_locations"][field]
+            and (url := public_url(cite.get("url")))
+        }
+        if len(candidates) == 1:
+            field_sources[field], = candidates
+    if field_sources:
+        public["field_source_urls"] = field_sources
     return public
 
 
 REGULATORY_EVENTS = {
     "adjudicated_merits", "court_judgment_on_penalty", "cease_and_desist_order",
     "civil_money_penalty_order", "cease_and_desist_termination", "records_disposition_case",
+    "appellate_judgment_reversal_remand",
 }
 REGULATORY_DISPLAY_FIELDS = (
     "issuer", "subject_legal_name", "case_id", "operative_section", "merits_status",
@@ -336,6 +356,22 @@ def regulatory_source_rows(root, checksums, entry, approved_scope):
             sources[field] = field_sources
         if not {"issuer", "subject_legal_name", "case_id"} <= set(output):
             raise ValueError("Regulatory source lacks its subject and official docket")
+        if fields["event_kind"] == "appellate_judgment_reversal_remand":
+            extra = row["source_fields"]
+            issue_day = extra["judgment_docket_issue_day"]
+            ref = extra["docket_issue_evidence"]
+            docket = public_url(ref["source_url"])
+            docket_url = urlsplit(docket) if docket else None
+            case_file = re.escape(fields["case_id"]) + r"\.html"
+            matched = re.match(r"^([A-Za-z]{3} [0-9]{1,2} [0-9]{4}) Judgment Issued\.", ref["quote"])
+            if (not docket_url or docket_url.hostname != "www.supremecourt.gov"
+                    or not re.search(case_file, docket, re.I)
+                    or ref.get("locator_type") != "html_xpath" or not ref.get("pointer")
+                    or not SHA.fullmatch(ref["source_sha256"]) or not matched
+                    or datetime.strptime(matched[1], "%b %d %Y").date().isoformat() != issue_day):
+                raise ValueError("Appellate judgment issuance lacks its exact official docket entry")
+            output["judgment_docket_issue_day"] = issue_day
+            sources["judgment_docket_issue_day"] = [docket]
         output["sources"] = sources
         public.setdefault(kid, []).append(output)
     if any(counts[kid] != count(entry["by_ktid"][str(kid)]) for kid in approved_scope):

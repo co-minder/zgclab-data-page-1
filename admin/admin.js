@@ -114,10 +114,13 @@
       fields: [
         f("person_name", "人员名称", "text", { required: true, width: 140 }),
         f("position", "职位", "text", { required: true, width: 160 }),
-        f("staff_status", "任职时点与状态", "text", { width: 190 }),
+        f("staff_status", "任职时点与状态", "text", { width: 220 }),
+        f("appointment_announced_day", "任命公告日", "date", { width: 120 }),
+        f("appointment_effective_day", "任命生效日", "date", { width: 120 }),
         f("career_exp", "从业经历", "textarea", { width: 320, rows: 3 })
       ],
-      columns: ["person_name", "position", "staff_status", "career_exp", "source_url"]
+      columns: ["person_name", "position", "staff_status", "appointment_announced_day",
+        "appointment_effective_day", "career_exp", "source_url"]
     },
     {
       code: "T08", label: "招聘情况", globalName: "ZGCLAB_INST_T08", file: "T08_recruit.js",
@@ -209,13 +212,14 @@
       fields: [
         f("fund_name", "基金名称", "text", { width: 180 }),
         f("funding_source", "资金来源", "text", { width: 160 }),
-        f("investment_approver", "主管部门", "text", { width: 160 }),
+        f("fund_management_body", "基金管理机构", "text", { width: 205 }),
+        f("investment_approver", "投资审批方", "text", { width: 160 }),
         f("investment_preference", "投资倾向", "textarea", { width: 220, rows: 3 }),
         f("portfolio_organizations", "投资过的机构", "textarea", { width: 220, rows: 3 }),
         f("fund_announced_date", "基金公告日", "date", { width: 120 }),
         f("endowment_reporting_period_end", "捐赠基金报告期末", "date", { width: 155 })
       ],
-      columns: ["fund_name", "funding_source", "investment_approver", "investment_preference", "portfolio_organizations",
+      columns: ["fund_name", "funding_source", "fund_management_body", "investment_approver", "investment_preference", "portfolio_organizations",
         "fund_announced_date", "endowment_reporting_period_end", "source_url", "confidence"]
     },
     {
@@ -765,6 +769,11 @@
               esc(headEvidence.role) + '">' + esc(value) + '</a><br><small class="zga-muted">' +
               esc(dateLabel + " " + headEvidence.day) + '</small>';
           }
+          var fieldSource = verified && entry.row.field_source_urls && entry.row.field_source_urls[key];
+          if (value && validLink(fieldSource)) {
+            content = '<a href="' + esc(fieldSource) + '" target="_blank" rel="noopener noreferrer">' +
+              esc(value) + '</a>';
+          }
           var statusEvidence = verified && key === "staff_status" && entry.row.staff_status_evidence;
           if (statusEvidence && validLink(statusEvidence.url)) {
             var former = statusEvidence.status === "former";
@@ -824,20 +833,23 @@
     var kinds = {
       adjudicated_merits: "已确认事实", court_judgment_on_penalty: "罚款金额裁判",
       cease_and_desist_order: "停止令", civil_money_penalty_order: "民事罚款令",
-      cease_and_desist_termination: "停止令终止", records_disposition_case: "档案处置案件"
+      cease_and_desist_termination: "停止令终止", records_disposition_case: "档案处置案件",
+      appellate_judgment_reversal_remand: "程序裁决，撤销并发回"
     };
     var statuses = {
       final_for_this_provision: "该条款的认定已终局",
       issued_before_adjudication: "文件载明未经裁判认定",
       fine_reduced_in_judgment: "该判决所列调减金额",
       ordered_by_consent: "经同意发布", penalty_assessed_by_consent: "经同意作出罚款决定",
-      order_terminated: "对应停止令已终止", founded_records_case: "档案管理机关认定有依据", records_case_closed: "已结案"
+      order_terminated: "对应停止令已终止", founded_records_case: "档案管理机关认定有依据", records_case_closed: "已结案",
+      reversed_and_remanded: "撤销并发回"
     };
     var labels = {
       issuer: "签发机关", subject_legal_name: "法律主体", merits_status: "事实认定状态",
       disposition_status_at_event: "文件载明的处分状态", conduct_from: "行为起始月",
       conduct_through: "行为结束月", context_period_literal: "文件记载的背景期间",
-      decision_issued_on: "决定日期", finality_reported_on: "终局确认公开日",
+      decision_issued_on: "决定日期", judgment_docket_issue_day: "法院案卷签发日",
+      finality_reported_on: "终局确认公开日",
       regulatory_effective_on: "生效日", termination_on: "终止日", published_notice_on: "公告日",
       conduct_summary: "原件记载事项", case_closed_on: "结案日", historical_incident_on: "事件日期",
       records_affected: "涉及记录数", record_digitization_year: "数字化年份"
@@ -856,7 +868,9 @@
         var items = Object.keys(labels).filter(function (key) {
           return fact[key] != null;
         }).map(function (key) {
-          return '<li>' + esc(labels[key]) + ' ' + esc(statuses[fact[key]] || fact[key]) +
+          var label = key === "decision_issued_on" && fact.event_kind === "appellate_judgment_reversal_remand" ?
+            "裁判文书日期" : labels[key];
+          return '<li>' + esc(label) + ' ' + esc(statuses[fact[key]] || fact[key]) +
             refs(sources[key]) + '</li>';
         });
         if (fact.penalty_amount != null && fact.penalty_currency) {
