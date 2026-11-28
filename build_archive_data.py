@@ -624,7 +624,40 @@ def panel(cell, shown):
     return result
 
 
-def build(root, baseline, output, preview=False):
+def verified_rsi_progress(path, root, approved_scope, cells, sources):
+    progress = json.loads(path.read_bytes())
+    delivery_bytes = (root / "delivery.json").read_bytes()
+    if (progress["release"] != root.name
+            or progress["delivery_manifest_sha256"] != digest(delivery_bytes)):
+        raise ValueError("RSI progress references a different verified release")
+    collection = progress["collection_by_institution"]
+    intake = progress["source_labels"]
+    expected_intake = {key for key, item in sources.items() if "by_ktid" not in item}
+    if set(collection) != {str(ktid) for ktid in approved_scope} or set(intake) != expected_intake:
+        raise ValueError("RSI progress does not match the archive source inventory")
+    if any(set(row) != expected_intake for row in collection.values()):
+        raise ValueError("RSI collection counts do not cover all source groups")
+    if any(sum(count(row[key]) for row in collection.values()) != sources[key]["rows"] for key in intake):
+        raise ValueError("RSI collection counts do not match the verified release")
+    latest = progress["rounds"][-1]
+    manifest = json.loads(delivery_bytes)
+    measured = {
+        "rows": manifest["rows"],
+        "covered_cells": sum(bool(cell["rows"]) for cell in cells.values()),
+        "not_applicable_cells": sum(cell["status"] == "not_applicable" for cell in cells.values()),
+        "priority_complete_cells": sum(bool(cell["rows"]) and not cell["focus_missing"] and not cell["focus_partial"]
+                                       for cell in cells.values()),
+        "source_documents": sum(sources[key]["rows"] for key in intake),
+        "field_receipts": manifest["field_receipts"],
+        "source_types": len(intake),
+        "observation_types": len(sources) - len(intake),
+    }
+    if any(latest.get(key) != value for key, value in measured.items()):
+        raise ValueError("RSI progress measurements differ from the verified archive")
+    return progress
+
+
+def build(root, baseline, output, preview=False, rsi_progress=None):
     root, baseline, output = [p.resolve() for p in (root, baseline, output)]
     if (output in (root, baseline) or output.is_relative_to(root) or output.is_relative_to(HERE)
             or any((p / ".git").exists() for p in [output, *output.parents])):
@@ -638,6 +671,8 @@ def build(root, baseline, output, preview=False):
 
     summary = {"institutions": {}, "source_tables": sources,
                "collection_checklist": collection_checklist(root, approved_scope)}
+    if rsi_progress is not None:
+        summary["rsi_progress"] = verified_rsi_progress(rsi_progress, root, approved_scope, cells, sources)
     files = {}
     visible_tabs = Counter()
     for tab, name in FILES.items():
@@ -673,9 +708,10 @@ def main():
     parser.add_argument("--baseline", type=Path, default=HERE / "data" / "institutions")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--preview", action="store_true", help="Accept a verified subset for an isolated preview")
+    parser.add_argument("--rsi-progress", type=Path)
     args = parser.parse_args()
     try:
-        report = build(args.delivery, args.baseline, args.output, args.preview)
+        report = build(args.delivery, args.baseline, args.output, args.preview, args.rsi_progress)
     except (KeyError, ValueError, TypeError, OSError) as exc:
         parser.exit(1, f"Archive release refused: {exc}\n")
     print(json.dumps(report, ensure_ascii=False, sort_keys=True))

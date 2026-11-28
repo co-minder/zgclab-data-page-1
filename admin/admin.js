@@ -1,6 +1,6 @@
 /* 机构档案 · 前端模块（M2.P1 列表 + M2.P2 15 个标签详情）
  * 纯静态、无外部依赖；路由入口：window.ZGCLAB_ADMIN(route, params)
- * route = "list" → 机构列表；route = "<kt_id>" → 机构详情
+ * route = "list" → 机构列表；route = "<kt_id>" → 机构详情；route = "rsi" → 探索进度
  * 演示数据存于 localStorage，已核验表的本次草稿仅存于内存。
  */
 (function () {
@@ -690,7 +690,8 @@
   function buildListHtml() {
     var total = allInstitutions().length;
     return '<div class="zga-page">' +
-      '<div class="zga-page-head"><div><h1>机构档案</h1><p>' + total + ' 家重点机构 · 15 类子表 · 静态演示数据</p></div></div>' +
+      '<div class="zga-page-head"><div><h1>机构档案</h1><p>' + total + ' 家重点机构 · 15 类子表 · 静态演示数据</p></div>' +
+      '<a class="zga-btn zga-btn-sm" href="#/admin/rsi">RSI 探索进度</a></div>' +
       '<section class="zga-card">' +
         '<div class="zga-list-toolbar">' +
           '<form class="zga-search" data-form="search" role="search">' +
@@ -1038,10 +1039,220 @@
     mount(buildDetailHtml(inst));
   }
 
+  /* ---------- RSI 探索进度 ---------- */
+  var RSI_SOURCE_LABELS = {
+    event: "会议活动", funding_and_funds: "资助与基金", institution: "机构与官方账号",
+    ownership_disclosure: "股权披露", policy_and_risk: "政策与风险",
+    project_and_publication: "项目与出版", recruitment: "招聘",
+    reviewed_clue: "历史线索", reviewed_news: "新闻舆情", reviewed_social: "社交媒体"
+  };
+  var RSI_ACTION_LABELS = {
+    discover_primary_source: "查找一手来源", capture_registered_source: "采集已登记来源",
+    find_alternative_source: "寻找替代原件", review_visual_source: "核验图版",
+    find_primary_evidence_for_context: "沿线索核对一手原件",
+    revisit_observed_fields: "从原件补提字段", extract_from_existing_source: "从原件补提字段",
+    validate_applicability: "复核适用性", resolve_capture_failure: "检查采集失败"
+  };
+
+  function rsiNumber(value) {
+    return Number.isSafeInteger(value) && value >= 0 ? value.toLocaleString("zh-CN") : "—";
+  }
+
+  function rsiSummarize(index, ids) {
+    var total = { rows: 0, covered: 0, na: 0, missing: 0, complete: 0 };
+    var tabs = TABS.map(function (tab) {
+      var result = { tab: tab, rows: 0, covered: 0, na: 0, missing: 0, complete: 0 };
+      ids.forEach(function (id) {
+        var cell = (index[id] || {})[tab.code] || {};
+        if (cell.status === "not_applicable") {
+          result.na++;
+        } else if (cell.verified > 0) {
+          result.covered++;
+          result.rows += cell.verified;
+          if (Array.isArray(cell.missing) && Array.isArray(cell.partial) &&
+              cell.missing.length === 0 && cell.partial.length === 0) result.complete++;
+        } else {
+          result.missing++;
+        }
+      });
+      Object.keys(total).forEach(function (key) { total[key] += result[key]; });
+      return result;
+    });
+    return { total: total, tabs: tabs };
+  }
+
+  function rsiTable(label, headings, rows) {
+    var head = headings.map(function (name) { return '<th scope="col">' + esc(name) + '</th>'; }).join("");
+    return '<div class="zga-table-wrap" tabindex="0" role="region" aria-label="' + esc(label) +
+      '"><table class="zga-table zga-rsi-table"><thead><tr>' + head + '</tr></thead><tbody>' +
+      rows.join("") + '</tbody></table></div>';
+  }
+
+  function rsiRow(name, cells) {
+    return '<tr><th scope="row">' + name + '</th>' + cells.map(function (cell) {
+      return '<td>' + cell + '</td>';
+    }).join("") + '</tr>';
+  }
+
+  function rsiSection(id, label, body, description) {
+    return '<section class="zga-card zga-rsi-section" aria-labelledby="' + id + '"><header><h2 id="' + id + '">' +
+      esc(label) + '</h2>' + (description ? '<p>' + esc(description) + '</p>' : '') + '</header>' + body + '</section>';
+  }
+
+  function rsiInstitution(id) {
+    var institution = getInstitution(id);
+    if (!institution) return esc(id);
+    return '<a href="#/admin/institutions/' + encodeURIComponent(String(id)) + '">' +
+      esc(institution.name || id) + '</a>';
+  }
+
+  function rsiRoundHistory(rounds, cells) {
+    if (!rounds.length) {
+      return rsiSection("rsi-rounds", "迭代记录", '<p class="zga-rsi-empty">此快照暂无轮次记录。</p>');
+    }
+    function change(current, previous) {
+      if (!Number.isSafeInteger(current) || !Number.isSafeInteger(previous) || current === previous) return "";
+      var delta = current - previous;
+      return '<span class="zga-rsi-delta" aria-label="较上一轮 ' + delta + '">' +
+        (delta > 0 ? "+" : "−") + rsiNumber(Math.abs(delta)) + '</span>';
+    }
+    var rows = rounds.map(function (round, i) {
+      var prev = rounds[i - 1] || {};
+      var missing = Number.isSafeInteger(round.covered_cells) && Number.isSafeInteger(round.not_applicable_cells)
+        ? cells - round.covered_cells - round.not_applicable_cells : null;
+      var numbers = [rsiNumber(round.rows) + change(round.rows, prev.rows),
+        rsiNumber(round.source_documents) + change(round.source_documents, prev.source_documents), rsiNumber(round.new_source_count),
+        rsiNumber(round.covered_cells) + change(round.covered_cells, prev.covered_cells),
+        rsiNumber(round.not_applicable_cells), rsiNumber(missing),
+        rsiNumber(round.priority_complete_cells) + change(round.priority_complete_cells, prev.priority_complete_cells),
+        rsiNumber(round.field_receipts) + change(round.field_receipts, prev.field_receipts),
+        rsiNumber(round.source_types) + " / " + rsiNumber(round.observation_types)];
+      return rsiRow(esc(round.label || ("第 " + rsiNumber(round.round) + " 轮")), numbers);
+    }).reverse();
+    return rsiSection("rsi-rounds", "迭代记录", rsiTable("各轮覆盖与来源",
+      ["轮次", "已核验记录", "归档材料", "本轮新材料", "有记录", "不适用", "空栏", "重点字段齐", "字段凭据", "归档类别 / 中间表"], rows),
+      "变化量以相邻两轮已验证快照比较。");
+  }
+
+  function rsiLatestRound(round, sourceLabels) {
+    if (!round) return "";
+    var additions = (round.added_tabs || []).filter(function (item) {
+      return TAB_BY_CODE[item.tab] && item.institutions > 0;
+    }).map(function (item) {
+      return esc(TAB_BY_CODE[item.tab].label) + " " + rsiNumber(item.institutions) + " 家";
+    });
+    var groups = (round.new_source_types || []).map(esc);
+    var documents = (round.new_sources || []).map(function (item) {
+      return '<li><span>' + esc(item.title) + '</span><small>' + rsiInstitution(item.ktid) + ' · ' +
+        esc(sourceLabels[item.dataset] || item.dataset) + '</small></li>';
+    });
+    var lines = [
+      Number.isSafeInteger(round.new_source_count) ? '<p>新增材料 <strong>' + rsiNumber(round.new_source_count) +
+        '</strong> 份' + (groups.length ? " · " + groups.join("、") : "") + '</p>' : "",
+      additions.length ? '<p>首次有记录 ' + additions.join("、") + '</p>' : "",
+      documents.length ? '<ul class="zga-rsi-documents">' + documents.join("") + '</ul>' : ""
+    ];
+    return lines.some(Boolean)
+      ? rsiSection("rsi-latest", (round.label || "最新一轮") + "进展",
+        '<div class="zga-rsi-body">' + lines.join("") + '</div>') : "";
+  }
+
+  function rsiLayerDetails(archives, typed, labels) {
+    var archiveItems = archives.map(function (entry) {
+      return rsiRow(esc(labels[entry[0]] || entry[0]),
+        [rsiNumber(entry[1].rows), rsiNumber(entry[1].admitted)]);
+    });
+    var typedItems = typed.map(function (entry) {
+      var targets = (entry[1].tabs || []).filter(function (tab) { return TAB_BY_CODE[tab]; });
+      return rsiRow(esc(entry[0]), [rsiNumber(entry[1].rows),
+        esc(targets.map(function (tab) { return tab + " " + TAB_BY_CODE[tab].label; }).join("、") || "—")]);
+    });
+    var archiveTable = archiveItems.length ? '<details><summary>查看归档类别</summary>' +
+      rsiTable("归档类别", ["来源", "归档记录", "进入核验"], archiveItems) + '</details>' : "";
+    var typedTable = typedItems.length ? '<details><summary>查看中间表和关联交付表</summary>' +
+      rsiTable("中间表和关联的交付表", ["中间表", "原始观测", "关联交付表"], typedItems) + '</details>' : "";
+    return archiveTable + typedTable;
+  }
+
+  function rsiCollectionMatrix(counts, ids, families, labels) {
+    if (!families.length || !ids.some(function (id) { return counts[id]; })) return "";
+    var headings = ["机构"].concat(families.map(function (name) { return labels[name] || name; }));
+    var rows = ids.map(function (id) {
+      return rsiRow(rsiInstitution(id), families.map(function (key) { return rsiNumber((counts[id] || {})[key]); }));
+    });
+    return rsiSection("rsi-collection", "各机构采集量", '<details><summary>展开 ' + rsiNumber(ids.length) +
+      ' 家机构的归档分布</summary>' + rsiTable("机构归档分布", headings, rows) + '</details>');
+  }
+
+  function rsiPlannedSources(plans) {
+    if (!plans.length) return "";
+    var rows = plans.map(function (item) {
+      return rsiRow(esc(item.label || item.family), [
+        esc(RSI_ACTION_LABELS[item.action] || item.action), rsiNumber(item.institutions), rsiNumber(item.first_row_tables)
+      ]);
+    });
+    return rsiSection("rsi-next", "后续采集重点",
+      rsiTable("后续采集重点", ["来源类别", "下一步", "涉及机构", "待首次入表的机构 × 栏目"], rows));
+  }
+
+  function renderRsiView() {
+    updateShellCrumb();
+    var snapshot = archiveVerification();
+    var index = snapshot.institutions || {};
+    var ids = Object.keys(index).sort(function (a, b) { return Number(a) - Number(b); });
+    var progress = snapshot.rsi_progress || {};
+    var rounds = Array.isArray(progress.rounds) ? progress.rounds : [];
+    var labels = Object.assign({}, RSI_SOURCE_LABELS, progress.source_labels);
+    var html = '<div class="zga-page zga-rsi"><div class="zga-page-head"><div><h1>RSI 探索进度</h1>' +
+      (ids.length ? '<p>' + rsiNumber(ids.length) + ' 家机构 · ' + rsiNumber(ids.length * TABS.length) +
+        ' 个机构 × 栏目</p>' : '') +
+      '</div><a class="zga-btn zga-btn-sm" href="#/admin/institutions">机构档案</a></div>';
+    if (!ids.length) {
+      mount(html + '<section class="zga-card zga-rsi-section"><p class="zga-rsi-empty">此快照暂无已验证的机构档案进度。</p></section></div>');
+      return;
+    }
+    var coverage = rsiSummarize(index, ids);
+    var total = coverage.total;
+    var sources = Object.entries(snapshot.source_tables || {});
+    var archives = sources.filter(function (entry) { return !entry[1].by_ktid; });
+    var typed = sources.filter(function (entry) { return entry[1].by_ktid; });
+    function sourceRows(entries) {
+      return entries.length ? entries.reduce(function (sum, entry) { return sum + entry[1].rows; }, 0) : null;
+    }
+    function stage(label, n, unit, count, countUnit) {
+      return '<li><span>' + label + '</span><strong>' + rsiNumber(n) + ' <small>' + unit + '</small></strong>' +
+        '<small>' + rsiNumber(count) + ' ' + countUnit + '</small></li>';
+    }
+    var chain = '<ol class="zga-rsi-chain">' +
+      stage("原件采集归档", archives.length || null, "类", sourceRows(archives), "条归档记录") +
+      stage("结构化中间表", typed.length || null, "张", sourceRows(typed), "条原始观测") +
+      stage("交付子表", TABS.length, "张", total.rows, "条已核验记录") + '</ol>';
+    var kpis = [["有记录", total.covered], ["已核实不适用", total.na], ["空栏", total.missing],
+      ["各行重点字段齐", total.complete]];
+    var measures = '<dl class="zga-rsi-metrics">' + kpis.map(function (item) {
+      return '<div><dt>' + item[0] + '</dt><dd>' + rsiNumber(item[1]) + '</dd></div>';
+    }).join("") + '</dl>';
+    var tabRows = coverage.tabs.map(function (item) {
+      return rsiRow('<span class="zga-rsi-code">' + item.tab.code + '</span> ' + esc(item.tab.label),
+        [item.rows, item.covered, item.na, item.missing, item.complete].map(rsiNumber));
+    });
+    html += rsiSection("rsi-chain", "从采集到交付", chain + rsiLayerDetails(archives, typed, labels));
+    html += rsiSection("rsi-coverage", "当前覆盖", measures +
+      rsiTable("各交付栏覆盖", ["交付栏", "已核验记录", "有记录", "不适用", "空栏", "各行重点字段齐"], tabRows),
+      "覆盖按机构 × 栏目计。重点字段齐要求该栏每条记录的重点字段均有值。");
+    html += rsiLatestRound(rounds[rounds.length - 1], labels);
+    html += rsiRoundHistory(rounds, ids.length * TABS.length);
+    html += rsiCollectionMatrix(progress.collection_by_institution || {}, ids,
+      archives.map(function (entry) { return entry[0]; }), labels);
+    html += rsiPlannedSources(Array.isArray(progress.next_sources) ? progress.next_sources : []);
+    mount(html + '</div>');
+  }
+
   function renderCurrent(opts) {
     opts = opts || {};
     var y = window.scrollY || document.documentElement.scrollTop || 0;
     if (currentView === "list") renderListView();
+    else if (currentView === "rsi") renderRsiView();
     else renderDetailView();
     if (opts.preserveScroll) window.scrollTo(0, y);
   }
@@ -1050,9 +1261,10 @@
     try {
       var crumb = document.getElementById("crumb");
       var inst = currentView === "detail" ? getInstitution(currentKtId) : null;
-      var label = currentView === "detail" ? (inst && inst.name ? inst.name : "机构详情") : "机构档案";
+      var label = currentView === "rsi" ? "RSI 探索进度" :
+        currentView === "detail" ? (inst && inst.name ? inst.name : "机构详情") : "机构档案";
       if (crumb) {
-        crumb.innerHTML = currentView === "detail"
+        crumb.innerHTML = currentView !== "list"
           ? '<b>机构档案</b> / ' + esc(label)
           : '<b>机构档案</b>';
       }
@@ -1406,7 +1618,7 @@
         if (input) input.value = "";
         refreshListResults(root);
       } else if (act === "retry") {
-        ZGCLAB_ADMIN(currentView === "list" ? "list" : currentKtId, null);
+        ZGCLAB_ADMIN(currentView === "detail" ? currentKtId : currentView, null);
       }
     });
 
@@ -1442,7 +1654,9 @@
     var currentToken = ++renderToken;
     var isList = !route || route === "list" || route === "institutions";
 
-    if (isList) {
+    if (route === "rsi") {
+      currentView = "rsi";
+    } else if (isList) {
       currentView = "list";
       listPage = 1;
       if (params && typeof params.get === "function") {

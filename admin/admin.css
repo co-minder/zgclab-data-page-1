@@ -608,3 +608,122 @@
   .admin-app .zga-tab { padding: 8px 9px 10px; font-size: 12px; }
   .admin-app .zga-toast { white-space: normal; max-width: 86vw; }
 }
+
+/* ---------- RSI 探索进度 ---------- */
+.admin-app .zga-rsi-section {
+  padding: 18px;
+}
+.admin-app .zga-rsi-section header > p,
+.admin-app .zga-rsi-empty {
+  margin-top: 4px;
+  color: var(--zga-muted);
+}
+.admin-app .zga-rsi-section details {
+  margin-top: 12px;
+}
+.admin-app .zga-rsi-section summary {
+  padding: 5px 0;
+  color: var(--zga-blue-dark);
+  cursor: pointer;
+}
+.admin-app .zga-rsi-chain {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.admin-app .zga-rsi-chain > li {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--zga-line);
+  border-radius: 8px;
+  background: var(--zga-bg);
+}
+.admin-app .zga-rsi-chain > li > span {
+  color: var(--zga-text);
+  font-weight: 600;
+}
+.admin-app .zga-rsi-chain strong,
+.admin-app .zga-rsi-metrics dd {
+  color: var(--zga-ink);
+  font-size: 24px;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+.admin-app .zga-rsi-chain small {
+  color: var(--zga-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.admin-app .zga-rsi-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.admin-app .zga-rsi-metrics > div {
+  padding: 10px 12px;
+  border-left: 2px solid #bfdbfe;
+  background: var(--zga-blue-soft);
+}
+.admin-app .zga-rsi-metrics dt {
+  color: var(--zga-text);
+}
+.admin-app .zga-rsi .zga-table-wrap {
+  margin-top: 12px;
+  border: 1px solid var(--zga-line);
+  border-radius: 7px;
+}
+.admin-app .zga-rsi-table {
+  min-width: 570px;
+}
+.admin-app .zga-rsi-table tbody th {
+  position: static;
+  background: var(--zga-card);
+  font-weight: 600;
+}
+.admin-app .zga-rsi-table td {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.admin-app .zga-rsi-table td:last-child {
+  white-space: normal;
+}
+.admin-app .zga-rsi-code,
+.admin-app .zga-rsi-delta {
+  color: var(--zga-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.admin-app .zga-rsi-delta {
+  margin-left: 6px;
+  color: var(--zga-blue-dark);
+}
+.admin-app .zga-rsi-body {
+  margin-top: 8px;
+}
+.admin-app .zga-rsi-body p + p {
+  margin-top: 4px;
+}
+.admin-app .zga-rsi-documents {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.admin-app .zga-rsi-documents li {
+  display: grid;
+  gap: 3px;
+  padding: 7px 0;
+  border-top: 1px solid var(--zga-line-soft);
+}
+.admin-app .zga-rsi-documents small {
+  color: var(--zga-muted);
+}
+@media (max-width: 640px) {
+  .admin-app .zga-rsi-section { padding: 12px; }
+  .admin-app .zga-rsi-chain { grid-template-columns: 1fr; }
+  .admin-app .zga-rsi-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

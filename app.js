@@ -442,11 +442,11 @@
     return { name: parts[0] || "overview", id: parts[1], extra: parts[2], params: new URLSearchParams(qs || "") };
   }
 
-  function setActive(route) {
+  function setActive(route, activeRoute = route) {
     document.body.dataset.route = route;
     document.querySelectorAll("[data-route]").forEach((a) => {
-      a.classList.toggle("active", a.dataset.route === route);
-      if (a.dataset.route === route) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+      a.classList.toggle("active", a.dataset.route === activeRoute);
+      if (a.dataset.route === activeRoute) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
     document.querySelectorAll(".topbar-entry").forEach((a) => a.classList.toggle("active", route === "systems"));
     const on = document.querySelector(".nav a.active");
@@ -1302,8 +1302,9 @@
     if (r.name === "institution" && r.id) return viewInstitution(r.id, r.params);
     if (r.name === "institutions") return viewInstitutions();
     if (r.name === "admin") {
-      setActive("admin");
-      setCrumb("<b>机构档案</b>");
+      const isRsi = r.id === "rsi";
+      setActive("admin", isRsi ? "admin-rsi" : "admin");
+      setCrumb(isRsi ? "<b>RSI 探索进度</b>" : "<b>机构档案</b>");
       view.innerHTML = '<div class="skeleton">正在加载机构档案…</div>';
       const signal = routeController.signal;
       const institution = r.id === "institutions" ? r.extra : r.id;
@@ -1342,7 +1343,7 @@
     if (!window.ZGCLAB_LOADER && !document.querySelector('link[data-admin-css]')) {
       const l = document.createElement("link");
       l.rel = "stylesheet";
-      l.href = "admin/admin.css?v=20261126b";
+      l.href = "admin/admin.css?v=20261128rsi";
       l.dataset.adminCss = "1";
       document.head.appendChild(l);
     }
