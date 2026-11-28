@@ -59,6 +59,7 @@ DISPLAY_FIELDS = {
 PUBLIC_FIELD_SOURCE_FIELDS = {
     "T06": ("dept_name_en", "dept_function"),
     "T08": ("location", "job_requirement", "org_name", "publish_date", "accessed_date"),
+    "T09": ("asset_desc",),
     "T10": ("ownership_structure_as_of",),
     "T12": ("control_basis", "shareholding_ratio", "ownership_structure_as_of"),
     "T07": ("appointment_announced_day", "appointment_effective_day", "staff_status", "current_org"),
@@ -203,7 +204,7 @@ def publication_row(row):
         if value is not None:
             public[field] = value
     if tab == "T11" and not public.get("funder_name"):
-        for name_field in ("funder_name_zh", "funder_name_en"):
+        for name_field in T11_NAME_FIELDS[1:]:
             name = display_value(fields.get(name_field))
             if isinstance(name, str):
                 public["funder_name"] = name
@@ -771,7 +772,10 @@ def statutory_control_for_row(row, public, links):
 
 
 
-T11_EVIDENCE_FIELDS = {"funder_amount", "assistance_purpose", "award_year"}
+T11_NAME_FIELDS = ("funder_name", "funder_name_zh", "funder_name_en")
+T11_EVIDENCE_FIELDS = {
+    *T11_NAME_FIELDS, "funder_amount", "assistance_purpose", "award_program", "award_year", "funding_time",
+}
 T11_EMPTY_IDENTITY = {"", "-", "--", "未知", "暂无数据", "未披露", "unknown", "n/a"}
 
 
@@ -805,10 +809,15 @@ def funding_field_sources(row, public, receipts):
     links = {}
     matches = receipts.get(funding_record_key(row), ())
     fields = Counter(ref["field"] for ref in matches)
+    name_origin = next((field for field in T11_NAME_FIELDS
+                        if display_value(row["fields"].get(field)) == public.get("funder_name")), None)
     for receipt in matches:
         field = receipt["field"]
+        if field in T11_NAME_FIELDS and field != name_origin:
+            continue
+        displayed_field = "funder_name" if field == name_origin else field
         if (fields[field] != 1 or (receipt["ktid"], receipt["tab"]) != (row["ktid"], row["tab"])
-                or field not in public or receipt["value"] != public[field]
+                or displayed_field not in public or receipt["value"] != public[displayed_field]
                 or receipt["value"] != row["fields"].get(field)):
             continue
         originals = set()
@@ -825,7 +834,7 @@ def funding_field_sources(row, public, receipts):
             originals.add((source_id, url))
         else:
             if len(originals) == 1:
-                (_, links[field]), = originals
+                (_, links[displayed_field]), = originals
     return links
 
 
