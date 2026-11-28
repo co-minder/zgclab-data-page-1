@@ -344,12 +344,21 @@ def regulatory_source_rows(root, checksums, entry, approved_scope):
         identity = row["observation_key"]
         fields, evidence = row["values"], row["field_evidence"]
         if (kid not in approved_scope or identity in seen or row["_target_tab"] is not None
-                or fields.get("event_kind") not in REGULATORY_EVENTS or set(fields) != set(evidence)):
+                or set(fields) != set(evidence)):
             raise ValueError("Invalid regulatory source fact")
         counts[kid] += 1
         seen.add(identity)
+        kind = fields.get("event_kind")
+        if (kind == "issuer_reported_court_approved_civil_settlement"
+                and row.get("_audit", {}).get("extraction_method")
+                == "issuer_reported_historical_civil_settlement_wave42"):
+            # The issuer's account is retained in the raw archive. This panel
+            # requires an official docket with a named issuing authority.
+            continue
+        if kind not in REGULATORY_EVENTS:
+            raise ValueError("Invalid regulatory source fact")
         sources = {}
-        output = {"event_kind": fields["event_kind"]}
+        output = {"event_kind": kind}
         for field in REGULATORY_DISPLAY_FIELDS:
             if field not in fields:
                 continue
