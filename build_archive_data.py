@@ -139,7 +139,13 @@ def public_url(value):
             return None
     except ValueError:
         return None
-    return urlunsplit((parts.scheme, parts.netloc, parts.path, parts.query, ""))
+    # Preserve the published return member identifier for IRS ZIP archives.
+    member = ""
+    if (parts.scheme == "https" and host == "apps.irs.gov" and not parts.query
+            and re.fullmatch(r"/pub/epostcard/990/xml/\d{4}/\d{4}_TEOS_XML_\d{2}[A-Z]\.zip", parts.path)
+            and re.fullmatch(r"\d{18}_public\.xml", parts.fragment)):
+        member = parts.fragment
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, parts.query, member))
 
 
 def display_value(value):
