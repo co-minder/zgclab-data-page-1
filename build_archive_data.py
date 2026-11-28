@@ -554,6 +554,66 @@ def statutory_control_for_row(row, public, links):
 
 
 
+T11_EVIDENCE_FIELDS = {"funder_amount", "assistance_purpose"}
+T11_EMPTY_IDENTITY = {"", "-", "--", "未知", "暂无数据", "未披露", "unknown", "n/a"}
+
+
+def funding_receipt_key(record):
+    return record[0], record[1], tuple(record[2])
+
+
+def funding_record_key(row):
+    if (stable := row.get("rsi_record_identity")) is not None:
+        return funding_receipt_key(stable)
+    fields = row["fields"]
+    # Match the T11 legacy identity used by the archive publisher.
+    titles = (str(fields.get(field) or "").casefold().strip()
+              for field in ("funder_name_en", "funder_name_zh", "funder_name"))
+    title = next((name for name in titles if name not in T11_EMPTY_IDENTITY), "")
+    period = str(fields.get("funding_time") or "").casefold().strip()
+    return row["ktid"], "T11", (title, period if period not in T11_EMPTY_IDENTITY else "")
+
+
+def funding_source_receipts(receipts):
+    index = {}
+    for receipt in receipts:
+        if receipt["tab"] == "T11" and receipt["field"] in T11_EVIDENCE_FIELDS:
+            index.setdefault(funding_receipt_key(receipt["record"]), []).append(receipt)
+    return index
+
+
+def funding_field_sources(row, public, receipts):
+    if row["tab"] != "T11":
+        return {}
+    links = {}
+    matches = receipts.get(funding_record_key(row), ())
+    fields = Counter(ref["field"] for ref in matches)
+    for receipt in matches:
+        field = receipt["field"]
+        if (fields[field] != 1 or (receipt["ktid"], receipt["tab"]) != (row["ktid"], row["tab"])
+                or field not in public or receipt["value"] != public[field]
+                or receipt["value"] != row["fields"].get(field)):
+            continue
+        originals = set()
+        for ref in receipt["evidence"]:
+            source_id, url, quote = ref.get("source_id"), public_url(ref.get("url")), ref.get("quote")
+            pointer = ref.get("pointer")
+            if not source_id or not url or not quote or not any(
+                cite.get("source_id") == source_id and public_url(cite.get("url")) == url
+                and cite.get("quote") == quote
+                and (not pointer or (cite.get("field_locations") or {}).get(field) == pointer)
+                for cite in row["citations"]
+            ):
+                break
+            originals.add((source_id, url))
+        else:
+            if len(originals) == 1:
+                (_, links[field]), = originals
+    return links
+
+
+
+
 def read_delivery(root, preview):
     manifest = json.loads((root / "delivery.json").read_bytes())
     sums = manifest["files"]
@@ -578,6 +638,7 @@ def read_delivery(root, preview):
     profile_links = profile_source_links(receipts)
     officer_links = officer_status_links(root, sums, receipts)
     control_links = statutory_control_links(root, sums, receipts)
+    funders = funding_source_receipts(receipts)
     for row in delivery:
         kid, tab = row["ktid"], row["tab"]
         key = f"{kid}/{tab}"
@@ -588,6 +649,9 @@ def read_delivery(root, preview):
         counts[key] += 1
         projection = publication_row(row)
         if projection is not None:
+            funding_links = funding_field_sources(row, projection, funders)
+            if funding_links:
+                projection.setdefault("field_source_urls", {}).update(funding_links)
             control = statutory_control_for_row(row, projection, control_links)
             if control:
                 projection["statutory_control_evidence"] = control
