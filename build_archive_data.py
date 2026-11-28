@@ -165,8 +165,15 @@ def publication_row(row):
     if not links:
         return None
     public = {"kt_id": row["ktid"]}
+    aliases = {
+        "T10": {"investment_time": "investment_or_funding_time"},
+        "T11": {"funding_time": "investment_or_funding_time", "activity_preference": "investment_preference_domains"},
+        "T12": {"investment_time": "investment_or_funding_time"},
+    }.get(tab, {})
     for field in DISPLAY_FIELDS[tab].split():
         value = fields.get(field)
+        if not value and field in aliases:
+            value = fields.get(aliases[field])
         if field in {"kt_website", "consolidation_source_url"} or (
             field == "network_assets" and isinstance(value, str) and "://" in value
         ):
@@ -214,6 +221,23 @@ def publication_row(row):
             raise ValueError("Department head snapshot is ambiguous")
         if snapshots:
             public["dept_manager_evidence"] = snapshots[0]
+    if tab == "T15":
+        event_proofs = {}
+        allowed = {
+            "end_date": {"actual_proceeding_close_day", "official_calendar_scheduled_local_end_day"},
+            "organization_roles": {"past_tense_institutional_cohost", "organizer_identified_by_scheduled_calendar"},
+        }
+        for cite in row["citations"]:
+            for field, kind in cite.get("event_field_semantics", {}).items():
+                if field not in public:
+                    continue
+                origin = public_url(cite.get("url"))
+                if (kind not in allowed.get(field, ()) or not origin or field in event_proofs
+                        or not cite.get("field_locations", {}).get(field)):
+                    raise ValueError("Event field does not have a unique qualified original")
+                event_proofs[field] = {"kind": kind, "url": origin}
+        if event_proofs:
+            public["event_field_evidence"] = event_proofs
     return public
 
 

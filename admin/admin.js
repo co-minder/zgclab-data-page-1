@@ -765,6 +765,17 @@
               esc(statusLabel) + '</a><br><small class="zga-muted">' +
               esc(dayLabel + " " + statusEvidence.day) + '</small>';
           }
+          var eventEvidence = verified && entry.row.event_field_evidence && entry.row.event_field_evidence[key];
+          if (eventEvidence && value && validLink(eventEvidence.url)) {
+            var eventLabel = {
+              actual_proceeding_close_day: "正式纪要",
+              official_calendar_scheduled_local_end_day: "日程排期",
+              past_tense_institutional_cohost: "会后记录",
+              organizer_identified_by_scheduled_calendar: "官方排期"
+            }[eventEvidence.kind];
+            content = '<a href="' + esc(eventEvidence.url) + '" target="_blank" rel="noopener noreferrer">' +
+              esc(value) + '</a><br><small class="zga-muted">' + esc(eventLabel) + '</small>';
+          }
           cells.push('<td>' + content + '</td>');
         });
         cells.push('<td class="zga-ops">' + rowOps(def.code, entry.key) + '</td>');
