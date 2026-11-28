@@ -32,7 +32,7 @@ DISPLAY_FIELDS = {
     "T04": RISK_FIELDS, "T05": RISK_FIELDS,
     "T06": "dept_name dept_manager dept_function tag",
     "T07": "person_name position staff_status career_exp",
-    "T08": "job_position job_content job_requirement location publish_date",
+    "T08": "job_position job_content job_requirement location publish_date application_deadline",
     "T09": "asset_type asset_desc network_assets observed_date",
     "T10": "shareholder_name institution_nature business_description investment_preference other_summary shareholding shareholding_ratio investment_time tags",
     "T11": "funder_name institution_nature business_description activity_preference other_summary funding_time funder_amount tags",

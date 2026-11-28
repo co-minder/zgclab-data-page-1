@@ -116,9 +116,10 @@
         f("job_content", "工作内容", "textarea", { width: 280, rows: 3 }),
         f("job_requirement", "任职要求", "textarea", { width: 280, rows: 3 }),
         f("location", "地点", "text", { width: 120 }),
-        f("publish_date", "发布时间", "date", { width: 120 })
+        f("publish_date", "发布时间", "date", { width: 120 }),
+        f("application_deadline", "申请截止日", "date", { width: 120 })
       ],
-      columns: ["job_position", "job_content", "job_requirement", "location", "publish_date", "source_url"]
+      columns: ["job_position", "job_content", "job_requirement", "location", "publish_date", "application_deadline", "source_url"]
     },
     {
       code: "T09", label: "网络资产", globalName: "ZGCLAB_INST_T09", file: "T09_network_asset.js",
