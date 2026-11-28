@@ -1308,7 +1308,11 @@
       view.innerHTML = '<div class="skeleton">正在加载机构档案…</div>';
       const signal = routeController.signal;
       const institution = r.id === "institutions" ? r.extra : r.id;
-      return ensureAdminLoaded().then(() => {
+      const admin = ensureAdminLoaded();
+      const ready = isRsi && window.ZGCLAB_LOADER
+        ? Promise.all([admin, loadAsset("data/institutions/index.js")])
+        : admin;
+      return ready.then(() => {
         if (!signal.aborted) window.ZGCLAB_ADMIN(institution || "list", r.params, signal);
       }).catch(() => {
         if (signal.aborted) return;
