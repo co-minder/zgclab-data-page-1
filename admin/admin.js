@@ -179,7 +179,7 @@
         f("entity_name", "机构名称", "text", { width: 180 }),
         f("control_basis", "关系依据", "select", {
           width: 130,
-          options: ["explicit_control", "direct_control", "indirect_control", "subsidiary", "ultimate_parent_undertaking", "direct_consolidation", "ultimate_consolidation"],
+          options: ["explicit_control", "direct_control", "indirect_control", "subsidiary", "ultimate_parent_undertaking", "direct_consolidation", "ultimate_consolidation", "historical_accounting_consolidation"],
           valueLabels: {
             explicit_control: "明示控制",
             direct_control: "申报直接控制",
@@ -187,20 +187,22 @@
             subsidiary: "申报列明下属",
             ultimate_parent_undertaking: "财报披露最终母公司关系",
             direct_consolidation: "直接会计并表",
-            ultimate_consolidation: "最终会计并表"
+            ultimate_consolidation: "最终会计并表",
+            historical_accounting_consolidation: "历史会计并表"
           }
         }),
         f("intermediate_controller", "中间控制者", "text", { width: 160 }),
         f("country", "所在国家或地区", "text", { width: 130 }),
         f("shareholding_ratio", "持股比例", "text", { width: 100 }),
         f("statement_fiscal_period_end", "申报期末", "date", { width: 120 }),
+        f("financial_separation_day", "财务分离生效日", "date", { width: 140 }),
         f("consolidation_report_date", "并表快照日", "date", { width: 120 }),
         f("consolidation_source_url", "并表原件", "url", { width: 140 }),
         f("business_description", "业务描述", "textarea", { width: 260, rows: 3 }),
         f("investment_time", "投资时间", "text", { width: 120 })
       ],
       columns: ["entity_name", "control_basis", "intermediate_controller", "country", "shareholding_ratio",
-        "statement_fiscal_period_end", "consolidation_report_date", "consolidation_source_url", "business_description", "investment_time", "confidence", "source_url"]
+        "statement_fiscal_period_end", "financial_separation_day", "consolidation_report_date", "consolidation_source_url", "business_description", "investment_time", "confidence", "source_url"]
     },
     {
       code: "T13", label: "客体管理基金", globalName: "ZGCLAB_INST_T13", file: "T13_fund.js", sourceLabel: "信息来源",
@@ -794,9 +796,13 @@
             content = '<a href="' + esc(transactionEvidence.url) + '" target="_blank" rel="noopener noreferrer">' +
               esc(value) + '</a><br><small class="zga-muted">' + esc(transactionLabel) + '</small>';
           }
-          var reportingSource = verified && key === "statement_fiscal_period_end" && entry.row.reporting_period_source_url;
-          if (value && validLink(reportingSource)) {
-            content = '<a href="' + esc(reportingSource) + '" target="_blank" rel="noopener noreferrer">' +
+          var dateSourceField = {
+            statement_fiscal_period_end: "reporting_period_source_url",
+            financial_separation_day: "financial_separation_source_url"
+          }[key];
+          var dateSource = verified && dateSourceField && entry.row[dateSourceField];
+          if (value && validLink(dateSource)) {
+            content = '<a href="' + esc(dateSource) + '" target="_blank" rel="noopener noreferrer">' +
               esc(value) + '</a>';
           }
           cells.push('<td>' + content + '</td>');
@@ -818,21 +824,23 @@
     var kinds = {
       adjudicated_merits: "已确认事实", court_judgment_on_penalty: "罚款金额裁判",
       cease_and_desist_order: "停止令", civil_money_penalty_order: "民事罚款令",
-      cease_and_desist_termination: "停止令终止"
+      cease_and_desist_termination: "停止令终止", records_disposition_case: "档案处置案件"
     };
     var statuses = {
       final_for_this_provision: "该条款的认定已终局",
       issued_before_adjudication: "文件载明未经裁判认定",
       fine_reduced_in_judgment: "该判决所列调减金额",
       ordered_by_consent: "经同意发布", penalty_assessed_by_consent: "经同意作出罚款决定",
-      order_terminated: "对应停止令已终止"
+      order_terminated: "对应停止令已终止", founded_records_case: "档案管理机关认定有依据", records_case_closed: "已结案"
     };
     var labels = {
       issuer: "签发机关", subject_legal_name: "法律主体", merits_status: "事实认定状态",
       disposition_status_at_event: "文件载明的处分状态", conduct_from: "行为起始月",
       conduct_through: "行为结束月", context_period_literal: "文件记载的背景期间",
       decision_issued_on: "决定日期", finality_reported_on: "终局确认公开日",
-      regulatory_effective_on: "生效日", termination_on: "终止日", published_notice_on: "公告日"
+      regulatory_effective_on: "生效日", termination_on: "终止日", published_notice_on: "公告日",
+      conduct_summary: "原件记载事项", case_closed_on: "结案日", historical_incident_on: "事件日期",
+      records_affected: "涉及记录数", record_digitization_year: "数字化年份"
     };
     function refs(urls) {
       return (urls || []).filter(validLink).map(function (url, index) {

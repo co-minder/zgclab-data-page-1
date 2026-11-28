@@ -49,7 +49,7 @@ DISPLAY_FIELDS = {
     "T09": "asset_type asset_desc network_assets observed_date",
     "T10": "shareholder_name institution_nature business_description investment_preference other_summary shareholding shareholding_ratio investment_time tags",
     "T11": "funder_name award_program award_year statement_fiscal_period_end assistance_purpose institution_nature business_description activity_preference other_summary funding_time funder_amount tags",
-    "T12": "entity_name control_basis intermediate_controller country shareholding_ratio consolidation_report_date consolidation_source_url statement_fiscal_period_end business_description investment_time",
+    "T12": "entity_name control_basis intermediate_controller country shareholding_ratio consolidation_report_date consolidation_source_url statement_fiscal_period_end financial_separation_day business_description investment_time",
     "T13": ("fund_name funding_source investment_approver investment_preference portfolio_organizations "
             "fund_announced_date endowment_reporting_period_end"),
     "T14": "party_a party_b cooperation_status tags time_period",
@@ -259,25 +259,37 @@ def publication_row(row):
                     or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", public.get("investment_time", ""))):
                 raise ValueError("Transaction closing date is missing its exact source or basis")
             public["investment_time_evidence"] = {"kind": kind, "url": url}
-    if tab in {"T11", "T12"} and (reporting_end := public.get("statement_fiscal_period_end")):
-        sources = {url for cite in row["citations"]
-                   if cite.get("field_locations", {}).get("statement_fiscal_period_end")
-                   and (url := public_url(cite.get("url")))}
-        if len(sources) != 1 or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", reporting_end):
-            raise ValueError("Disclosed reporting period end has no unique public source")
-        public["reporting_period_source_url"], = sources
+    for field, source_field in (
+        ("statement_fiscal_period_end", "reporting_period_source_url"),
+        ("financial_separation_day", "financial_separation_source_url"),
+    ):
+        if not (day := public.get(field)):
+            continue
+        if field == "financial_separation_day" and public.get("control_basis") != "historical_accounting_consolidation":
+            raise ValueError("Financial separation requires a historical accounting record")
+        sources = set()
+        for cite in row["citations"]:
+            locator = cite.get("field_locations", {}).get(field)
+            if locator and (url := public_url(cite.get("url"))):
+                if field == "financial_separation_day" and (page := re.search(r"#page=([1-9]\d*);", locator)):
+                    url += "#page=" + page[1]
+                sources.add(url)
+        if len(sources) != 1 or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+            raise ValueError("Date of a filing period or separation has no unique public source")
+        public[source_field], = sources
     return public
 
 
 REGULATORY_EVENTS = {
     "adjudicated_merits", "court_judgment_on_penalty", "cease_and_desist_order",
-    "civil_money_penalty_order", "cease_and_desist_termination",
+    "civil_money_penalty_order", "cease_and_desist_termination", "records_disposition_case",
 }
 REGULATORY_DISPLAY_FIELDS = (
     "issuer", "subject_legal_name", "case_id", "operative_section", "merits_status",
     "disposition_status_at_event", "conduct_from", "conduct_through", "context_period_literal",
     "decision_issued_on", "finality_reported_on", "regulatory_effective_on", "termination_on",
     "published_notice_on", "penalty_amount", "penalty_currency",
+    "conduct_summary", "case_closed_on", "historical_incident_on", "records_affected", "record_digitization_year",
 )
 
 
