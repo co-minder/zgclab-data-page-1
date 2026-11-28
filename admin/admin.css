@@ -182,8 +182,35 @@
   border-color: var(--zga-blue);
   box-shadow: 0 0 0 3px rgba(37, 99, 235, .1);
 }
-.admin-app .zga-list-meta { color: var(--zga-muted); font-size: 12.5px; white-space: nowrap; }
+.admin-app .zga-list-meta { color: var(--zga-muted); font-size: 12.5px; }
 .admin-app .zga-list-meta b { color: var(--zga-ink); font-weight: 600; }
+
+.admin-app .zga-specialist-identity {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.admin-app .zga-specialist-name {
+  color: #805306;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+  text-shadow: 0 0 7px rgba(232, 177, 61, .25);
+}
+.admin-app .zga-specialist-badge {
+  padding: 1px 6px;
+  border: 1px solid #dfc27b;
+  border-radius: 4px;
+  background: #fff7df;
+  color: #704902;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.admin-app .zga-specialist-badge.is-pilot {
+  background: linear-gradient(115deg, #ffe5a4, #fff8e6 57%, #ffedbd);
+}
 
 /* ---------- 表格 ---------- */
 .admin-app .zga-table-wrap { scrollbar-color: #cbd5e1 #f1f5f9; }

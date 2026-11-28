@@ -12,6 +12,13 @@
   var WATERMARK_USER = "admin";
   var WATERMARK_IP = "127.0.0.1";
 
+  // Verified standalone specialist deliveries: pilot, then A1/A2/B1/B2/DHS.
+  var SPECIALIST_PILOT_IDS = new Set([1001210, 1001290, 1056630]);
+  var SPECIALIST_FOLLOWUP_IDS = new Set([
+    1000480, 1000490, 1000580, 1000760, 1001140, 1001150, 1001190,
+    1001270, 1001350, 1055920, 1056514, 1056587, 2575920, 5775050
+  ]);
+
   function f(key, label, type, opts) {
     var field = { key: key, label: label, type: type || "text" };
     if (opts) {
@@ -354,6 +361,16 @@
     return '<span class="zga-cell" title="' + esc(text) + '">' + esc(text) + '</span>';
   }
 
+  function specialistNameHtml(ktId, name) {
+    var id = Number(ktId);
+    var isPilot = SPECIALIST_PILOT_IDS.has(id);
+    if (!name || (!isPilot && !SPECIALIST_FOLLOWUP_IDS.has(id))) return "";
+    return '<span class="zga-specialist-identity">' +
+      '<strong class="zga-specialist-name">' + esc(name) + '</strong>' +
+      '<span class="zga-specialist-badge' + (isPilot ? " is-pilot" : "") + '">' +
+      (isPilot ? "首批专项" : "专项复核") + '</span></span>';
+  }
+
   function coverageText(inst) {
     if (!inst || inst.coverage == null) return "";
     var c = inst.coverage;
@@ -690,7 +707,7 @@
         body += '<tr>' +
           '<td class="zga-seq">' + seq + '</td>' +
           '<td>' + cellHtml(kt) + '</td>' +
-          '<td>' + cellHtml(name) + '</td>' +
+          '<td>' + (specialistNameHtml(kt, name) || cellHtml(name)) + '</td>' +
           '<td>' + cellHtml(inst.type) + '</td>' +
           '<td>' + cellHtml(inst.country) + '</td>' +
           '<td>' + cellHtml(coverageText(inst)) + '</td>' +
@@ -717,7 +734,7 @@
             '<button type="submit" class="zga-btn zga-btn-primary zga-btn-sm">查询</button>' +
             '<button type="button" class="zga-btn zga-btn-sm" data-act="reset-search">重置</button>' +
           '</form>' +
-          '<div class="zga-list-meta">共 <b>' + total + '</b> 家机构</div>' +
+          '<div class="zga-list-meta">共 <b>' + total + '</b> 家机构 · 子表覆盖按已有记录的栏目计</div>' +
         '</div>' +
         '<div id="zga-list-results">' + buildListResults() + '</div>' +
       '</section>' +
@@ -1159,7 +1176,7 @@
       '</div>' +
       '<section class="zga-card zga-detail-head">' +
         '<div class="zga-detail-title">' +
-          '<h1' + nameTitle + '>' + esc(name) + '</h1>' +
+          '<h1' + nameTitle + '>' + (specialistNameHtml(hardKt, name) || esc(name)) + '</h1>' +
           '<button type="button" class="zga-btn" data-act="refresh-all">全部更新</button>' +
         '</div>' +
         '<dl class="zga-meta">' +
