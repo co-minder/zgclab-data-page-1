@@ -860,37 +860,41 @@
     }
     var columns = detailColumns(def, verified);
     var widths = [106];
-    var heads = ['<th scope="col" class="zga-record-action">记录</th>'];
+    var heads = ['<th scope="col" role="columnheader" class="zga-record-action">记录</th>'];
     columns.forEach(function (key) {
       var field = resolveField(def, key);
       widths.push(field.width || 160);
-      heads.push('<th title="' + esc(field.label) + '">' + esc(field.label) + '</th>');
+      heads.push('<th scope="col" role="columnheader">' + esc(field.label) + '</th>');
     });
     widths.push(112);
-    heads.push('<th class="zga-ops-head">操作</th>');
+    heads.push('<th scope="col" role="columnheader" class="zga-ops-head">操作</th>');
     var minWidth = widths.reduce(function (a, b) { return a + b; }, 0);
     var cols = widths.map(function (w) { return '<col style="width:' + w + 'px">'; }).join("");
     var body = "";
     if (!pageData.items.length) {
-      body = '<tr><td colspan="' + (columns.length + 2) + '" class="zga-empty">暂无数据</td></tr>';
+      body = '<tr role="row"><td role="cell" colspan="' + (columns.length + 2) + '" class="zga-empty">暂无数据</td></tr>';
     } else {
       pageData.items.forEach(function (entry, idx) {
         var seq = (pageData.page - 1) * PAGE_SIZE + idx + 1;
-        var cells = ['<td class="zga-record-action"><div class="zga-record-action-inner">' +
+        var cells = ['<td role="cell" class="zga-record-action"><div class="zga-record-action-inner">' +
           '<span class="zga-seq">' + seq + '</span><button type="button" class="zga-btn zga-btn-sm zga-record-expand" ' +
           'data-act="expand-row" data-code="' + def.code + '" data-key="' + esc(entry.key) +
-          '" aria-label="展开第 ' + seq + ' 条记录">展开</button></div></td>'];
+          '" aria-haspopup="dialog" aria-label="展开第 ' + seq + ' 条记录">展开</button></div></td>'];
         columns.forEach(function (key) {
-          cells.push('<td data-field="' + esc(key) + '">' + renderField(def, entry.row, key, verified) + '</td>');
+          var label = resolveField(def, key).label;
+          cells.push('<td role="cell" data-field="' + esc(key) + '">' +
+            '<span class="zga-field-caption" aria-hidden="true">' + esc(label) + '</span>' +
+            renderField(def, entry.row, key, verified) + '</td>');
         });
-        cells.push('<td class="zga-ops">' + rowOps(def.code, entry.key) + '</td>');
-        body += '<tr>' + cells.join("") + '</tr>';
+        cells.push('<td role="cell" class="zga-ops">' + rowOps(def.code, entry.key) + '</td>');
+        body += '<tr role="row">' + cells.join("") + '</tr>';
       });
     }
-    return '<div class="zga-table-wrap"><table class="zga-table zga-detail-table" style="min-width:' + minWidth + 'px">' +
+    return '<div class="zga-table-wrap"><table class="zga-table zga-detail-table" role="table" aria-label="' +
+      esc(def.label) + '" style="--zga-table-min-width:' + minWidth + 'px">' +
       '<colgroup>' + cols + '</colgroup>' +
-      '<thead><tr>' + heads.join("") + '</tr></thead>' +
-      '<tbody>' + body + '</tbody></table></div>';
+      '<thead role="rowgroup"><tr role="row">' + heads.join("") + '</tr></thead>' +
+      '<tbody role="rowgroup">' + body + '</tbody></table></div>';
   }
 
   function regulatorySources(def, ktId, raw) {

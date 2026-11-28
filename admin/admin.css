@@ -237,7 +237,9 @@
   white-space: pre-wrap;
 }
 .admin-app .zga-cell { display: block; }
+.admin-app .zga-detail-table { min-width: var(--zga-table-min-width); }
 .admin-app .zga-detail-table td { vertical-align: top; }
+.admin-app .zga-field-caption { display: none; }
 .admin-app .zga-detail-table .zga-record-action {
   position: sticky;
   left: 0;
@@ -286,6 +288,43 @@
 @media (max-width: 600px) {
   .admin-app .zga-record-field { grid-template-columns: minmax(0, 1fr); }
   .admin-app .zga-record-dialog .zga-modal-body { padding-inline: 14px; }
+  .admin-app .zga-detail-table { display: block; min-width: 0; }
+  .admin-app .zga-detail-table colgroup { display: none; }
+  .admin-app .zga-detail-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .admin-app .zga-detail-table tbody { display: grid; gap: 12px; }
+  .admin-app .zga-detail-table tbody tr {
+    display: block;
+    min-width: 0;
+    border: 1px solid var(--zga-line);
+    border-radius: 8px;
+    background: var(--zga-card);
+  }
+  .admin-app .zga-detail-table td { display: block; }
+  .admin-app .zga-detail-table td[data-field] { padding: 8px 12px; }
+  .admin-app .zga-detail-table td.zga-record-action {
+    position: static;
+    border-right: 0;
+    border-radius: 8px 8px 0 0;
+    background: #f8fafc;
+  }
+  .admin-app .zga-detail-table td[data-field],
+  .admin-app .zga-detail-table td.zga-record-action {
+    border-bottom: 1px solid var(--zga-line-soft);
+  }
+  .admin-app .zga-detail-table .zga-ops { text-align: right; }
+  .admin-app .zga-detail-table .zga-field-caption {
+    display: block;
+    margin-bottom: 3px;
+    color: var(--zga-muted);
+    font-size: 12px;
+    font-weight: 600;
+  }
 }
 .admin-app .zga-muted { color: var(--zga-faint); }
 
