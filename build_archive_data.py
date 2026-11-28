@@ -48,7 +48,7 @@ DISPLAY_FIELDS = {
     "T07": "person_name position staff_status appointment_announced_day appointment_effective_day career_exp",
     "T08": "job_position org_name job_content job_requirement location publish_date application_deadline",
     "T09": "asset_type asset_desc network_assets observed_date",
-    "T10": "shareholder_name institution_nature business_description investment_preference other_summary shareholding shareholding_ratio investment_time tags",
+    "T10": "shareholder_name institution_nature business_description investment_preference other_summary shareholding shareholding_ratio ownership_structure_as_of investment_time tags",
     "T11": "funder_name award_program award_year statement_fiscal_period_end assistance_purpose institution_nature business_description activity_preference other_summary funding_time funder_amount tags",
     "T12": "entity_name control_basis intermediate_controller country shareholding_ratio ownership_structure_as_of consolidation_report_date consolidation_source_url statement_fiscal_period_end financial_separation_day business_description investment_time",
     "T13": ("fund_name funding_source fund_management_body investment_approver investment_preference portfolio_organizations "
@@ -58,6 +58,7 @@ DISPLAY_FIELDS = {
 }
 PUBLIC_FIELD_SOURCE_FIELDS = {
     "T08": ("location", "job_requirement", "org_name"),
+    "T10": ("ownership_structure_as_of",),
     "T12": ("control_basis", "shareholding_ratio", "ownership_structure_as_of"),
     "T07": ("appointment_announced_day", "appointment_effective_day", "staff_status"),
     "T13": ("fund_management_body", "fund_announced_date", "funding_source"),
@@ -239,9 +240,12 @@ def publication_row(row):
         event_proofs = {}
         allowed = {
             "start_date": {"official_calendar_scheduled_local_start_day", "meeting_held_day_from_filed_item_5_07",
-                           "actual_opening_day"},
-            "end_date": {"actual_proceeding_close_day", "official_calendar_scheduled_local_end_day"},
-            "organizers": {"corporate_issuer_named_in_its_held_stockholders_meeting", "hearing_subcommittee_of_the_house"},
+                           "actual_opening_day", "held_previous_local_day_relative_to_publisher_dateline",
+                           "retrospectively_reported_first_conference_day"},
+            "end_date": {"actual_proceeding_close_day", "official_calendar_scheduled_local_end_day",
+                         "retrospectively_reported_last_conference_day"},
+            "organizers": {"corporate_issuer_named_in_its_held_stockholders_meeting", "hearing_subcommittee_of_the_house",
+                           "both_institutions_explicitly_cohosted"},
             "organization_roles": {"past_tense_institutional_cohost", "organizer_identified_by_scheduled_calendar",
                                    "confirmed_issuer_speaker", "convener_of_its_own_annual_stockholders_meeting",
                                    "past_tense_speaking_attested_by_speaker_org", "witness_speaking_in_proceedings"},

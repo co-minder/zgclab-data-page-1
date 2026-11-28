@@ -154,10 +154,11 @@
         f("investment_preference", "投资偏好", "textarea", { width: 220, rows: 3 }),
         f("other_summary", "其他摘要", "textarea", { width: 220, rows: 3 }),
         f("shareholding", "持股情况", "text", { width: 140 }),
+        f("ownership_structure_as_of", "持股基准日", "date", { width: 130 }),
         f("investment_time", "投资时间", "text", { width: 120 }),
         f("tags", "标签", "tags", { width: 180 })
       ],
-      columns: ["shareholder_name", "institution_nature", "business_description", "investment_preference", "other_summary", "shareholding", "investment_time", "tags", "source_url"]
+      columns: ["shareholder_name", "institution_nature", "business_description", "investment_preference", "other_summary", "shareholding", "ownership_structure_as_of", "investment_time", "tags", "source_url"]
     },
     {
       code: "T11", label: "资助来源", globalName: "ZGCLAB_INST_T11", file: "T11_funder.js", sourceLabel: "信息来源",
@@ -793,6 +794,10 @@
         past_tense_institutional_cohost: "会后记录",
         organizer_identified_by_scheduled_calendar: "官方排期",
         actual_opening_day: "开会记录",
+        held_previous_local_day_relative_to_publisher_dateline: "活动回顾",
+        retrospectively_reported_first_conference_day: "会后记录",
+        retrospectively_reported_last_conference_day: "会后记录",
+        both_institutions_explicitly_cohosted: "会后记录",
         hearing_subcommittee_of_the_house: "听证主办方",
         past_tense_speaking_attested_by_speaker_org: "机构会后报道",
         witness_speaking_in_proceedings: "正式听证记录",
