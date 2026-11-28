@@ -202,9 +202,12 @@
         f("funding_source", "资金来源", "text", { width: 160 }),
         f("investment_approver", "主管部门", "text", { width: 160 }),
         f("investment_preference", "投资倾向", "textarea", { width: 220, rows: 3 }),
-        f("portfolio_organizations", "投资过的机构", "textarea", { width: 220, rows: 3 })
+        f("portfolio_organizations", "投资过的机构", "textarea", { width: 220, rows: 3 }),
+        f("fund_announced_date", "基金公告日", "date", { width: 120 }),
+        f("endowment_reporting_period_end", "捐赠基金报告期末", "date", { width: 155 })
       ],
-      columns: ["fund_name", "funding_source", "investment_approver", "investment_preference", "portfolio_organizations", "source_url", "confidence"]
+      columns: ["fund_name", "funding_source", "investment_approver", "investment_preference", "portfolio_organizations",
+        "fund_announced_date", "endowment_reporting_period_end", "source_url", "confidence"]
     },
     {
       code: "T14", label: "项目合作", globalName: "ZGCLAB_INST_T14", file: "T14_cooperation.js",

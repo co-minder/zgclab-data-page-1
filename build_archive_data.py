@@ -41,7 +41,8 @@ DISPLAY_FIELDS = {
     "T10": "shareholder_name institution_nature business_description investment_preference other_summary shareholding shareholding_ratio investment_time tags",
     "T11": "funder_name institution_nature business_description activity_preference other_summary funding_time funder_amount tags",
     "T12": "entity_name control_basis intermediate_controller country shareholding_ratio consolidation_report_date consolidation_source_url business_description investment_time",
-    "T13": "fund_name funding_source investment_approver investment_preference portfolio_organizations",
+    "T13": ("fund_name funding_source investment_approver investment_preference portfolio_organizations "
+            "fund_announced_date endowment_reporting_period_end"),
     "T14": "party_a party_b cooperation_status tags time_period",
     "T15": "conference_name conference_type organization_roles topic start_date end_date location organizers participant_organizations participants",
 }
