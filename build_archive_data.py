@@ -224,8 +224,10 @@ def publication_row(row):
     if tab == "T15":
         event_proofs = {}
         allowed = {
+            "start_date": {"official_calendar_scheduled_local_start_day"},
             "end_date": {"actual_proceeding_close_day", "official_calendar_scheduled_local_end_day"},
-            "organization_roles": {"past_tense_institutional_cohost", "organizer_identified_by_scheduled_calendar"},
+            "organization_roles": {"past_tense_institutional_cohost", "organizer_identified_by_scheduled_calendar",
+                                   "confirmed_issuer_speaker"},
         }
         for cite in row["citations"]:
             for field, kind in cite.get("event_field_semantics", {}).items():
@@ -238,6 +240,17 @@ def publication_row(row):
                 event_proofs[field] = {"kind": kind, "url": origin}
         if event_proofs:
             public["event_field_evidence"] = event_proofs
+    if tab in {"T10", "T12"}:
+        transaction = [cite for cite in row["citations"] if cite.get("investment_time_semantics")]
+        if transaction:
+            cite, = transaction
+            kind = cite["investment_time_semantics"]
+            url = public_url(cite.get("url"))
+            if (kind not in {"completed share issuance and sale", "issuer-confirmed acquisition completion"}
+                    or not url or not cite.get("field_locations", {}).get("investment_time")
+                    or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", public.get("investment_time", ""))):
+                raise ValueError("Transaction closing date is missing its exact source or basis")
+            public["investment_time_evidence"] = {"kind": kind, "url": url}
     return public
 
 

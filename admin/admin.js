@@ -769,12 +769,20 @@
           if (eventEvidence && value && validLink(eventEvidence.url)) {
             var eventLabel = {
               actual_proceeding_close_day: "正式纪要",
+              official_calendar_scheduled_local_start_day: "日程排期",
               official_calendar_scheduled_local_end_day: "日程排期",
+              confirmed_issuer_speaker: "会议发言纪要",
               past_tense_institutional_cohost: "会后记录",
               organizer_identified_by_scheduled_calendar: "官方排期"
             }[eventEvidence.kind];
             content = '<a href="' + esc(eventEvidence.url) + '" target="_blank" rel="noopener noreferrer">' +
               esc(value) + '</a><br><small class="zga-muted">' + esc(eventLabel) + '</small>';
+          }
+          var transactionEvidence = verified && key === "investment_time" && entry.row.investment_time_evidence;
+          if (transactionEvidence && value && validLink(transactionEvidence.url)) {
+            var transactionLabel = transactionEvidence.kind === "completed share issuance and sale" ? "购股完成日" : "收购完成日";
+            content = '<a href="' + esc(transactionEvidence.url) + '" target="_blank" rel="noopener noreferrer">' +
+              esc(value) + '</a><br><small class="zga-muted">' + esc(transactionLabel) + '</small>';
           }
           cells.push('<td>' + content + '</td>');
         });
