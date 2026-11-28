@@ -95,9 +95,13 @@
         f("dept_name", "部门名称", "text", { required: true, width: 180 }),
         f("dept_manager", "部门负责人", "text", { width: 140 }),
         f("dept_function", "部门职能", "textarea", { width: 300, rows: 3 }),
-        f("tag", "标签", "tags", { width: 200 })
+        f("tag", "标签", "tags", { width: 200 }),
+        f("parent_unit_name", "直属上级（组织图）", "text", { width: 190 }),
+        f("chart_as_of", "图载时点", "date", { width: 116 }),
+        f("chart_period_label", "图载期间", "text", { width: 116 })
       ],
-      columns: ["dept_name", "dept_manager", "dept_function", "tag"]
+      columns: ["dept_name", "parent_unit_name", "dept_manager", "dept_function", "chart_as_of",
+        "chart_period_label", "tag", "source_url"]
     },
     {
       code: "T07", label: "人员情况", globalName: "ZGCLAB_INST_T07", file: "T07_staff.js",
@@ -160,14 +164,30 @@
       columns: ["funder_name", "institution_nature", "business_description", "activity_preference", "other_summary", "funding_time", "funder_amount", "tags", "source_url"]
     },
     {
-      code: "T12", label: "持股下属机构", globalName: "ZGCLAB_INST_T12", file: "T12_controlled_entity.js",
+      code: "T12", label: "下属机构与控制关系", globalName: "ZGCLAB_INST_T12", file: "T12_controlled_entity.js",
       fields: [
         f("entity_name", "机构名称", "text", { width: 180 }),
+        f("control_basis", "关系依据", "select", {
+          width: 130,
+          options: ["explicit_control", "indirect_control", "subsidiary", "direct_consolidation", "ultimate_consolidation"],
+          valueLabels: {
+            explicit_control: "明示控制",
+            indirect_control: "间接控制",
+            subsidiary: "申报列明下属",
+            direct_consolidation: "直接会计并表",
+            ultimate_consolidation: "最终会计并表"
+          }
+        }),
+        f("intermediate_controller", "中间控制者", "text", { width: 160 }),
+        f("country", "所在国家或地区", "text", { width: 130 }),
         f("shareholding_ratio", "持股比例", "text", { width: 100 }),
+        f("consolidation_report_date", "并表快照日", "date", { width: 120 }),
+        f("consolidation_source_url", "并表原件", "url", { width: 140 }),
         f("business_description", "业务描述", "textarea", { width: 260, rows: 3 }),
         f("investment_time", "投资时间", "text", { width: 120 })
       ],
-      columns: ["entity_name", "shareholding_ratio", "business_description", "investment_time", "confidence", "source_url"]
+      columns: ["entity_name", "control_basis", "intermediate_controller", "country", "shareholding_ratio",
+        "consolidation_report_date", "consolidation_source_url", "business_description", "investment_time", "confidence", "source_url"]
     },
     {
       code: "T13", label: "客体管理基金", globalName: "ZGCLAB_INST_T13", file: "T13_fund.js", sourceLabel: "信息来源",
@@ -286,8 +306,13 @@
     return value == null ? "" : String(value);
   }
 
+  function fieldValueLabel(value, field) {
+    var labels = field && field.valueLabels;
+    return labels && Object.prototype.hasOwnProperty.call(labels, value) ? labels[value] : value;
+  }
+
   function cellHtml(value, field) {
-    var text = displayValue(value);
+    var text = displayValue(fieldValueLabel(value, field));
     if (!text) return '<span class="zga-cell zga-muted" title="—">—</span>';
     if (field && field.type === "url") {
       var links = (Array.isArray(value) ? value : [value]).map(function (item) {
@@ -925,7 +950,7 @@
       if (current && options.indexOf(current) === -1) options.unshift(current);
       control = '<select id="' + id + '" name="' + field.key + '"><option value="">请选择</option>' +
         options.map(function (opt) {
-          return '<option value="' + esc(opt) + '"' + (current === String(opt) ? " selected" : "") + '>' + esc(opt) + '</option>';
+          return '<option value="' + esc(opt) + '"' + (current === String(opt) ? " selected" : "") + '>' + esc(fieldValueLabel(opt, field)) + '</option>';
         }).join("") + '</select>';
     } else if (field.type === "date") {
       control = '<input id="' + id + '" name="' + field.key + '" type="date" value="' + esc(toDateInput(value)) + '">';
