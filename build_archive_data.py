@@ -278,16 +278,62 @@ def baseline_rows(path, tab):
     return rows
 
 
+CHECKLIST_STATUS = {
+    "admitted_source_present", "verified_visual_source_present", "awaiting_capture",
+    "awaiting_source_discovery", "awaiting_visual_review", "capture_unusable",
+    "discovery_context_only", "not_applicable",
+}
+
+
+def collection_checklist(root, approved_scope):
+    delivery = json.loads((root / "delivery.json").read_bytes())
+    name = "collection-matrix.json"
+    if name not in delivery["files"]:
+        return {}
+    matrix = json.loads(authenticated_file(root, delivery["files"], name))
+    summary = matrix["summary"]
+    if (scope(summary["institutions"], True) != approved_scope or summary["cells"] != len(matrix["rows"])
+            or summary["source_coverage_sha256"] != delivery["files"]["coverage.json"]):
+        raise ValueError("Collection checklist differs from the approved roster or coverage")
+    grouped = {}
+    for row in matrix["rows"]:
+        ktid = row["ktid"]
+        family = row["source_family"]
+        if (ktid not in approved_scope or not SAFE_NAME.fullmatch(family) or row["status"] not in CHECKLIST_STATUS
+                or not row["covered_tabs"] or not set(row["covered_tabs"]) <= set(FILES)):
+            raise ValueError("Invalid public checklist row")
+        entries = grouped.setdefault(ktid,{})
+        if family in entries:
+            raise ValueError("Duplicated collection checklist family")
+        links = list(dict.fromkeys(url for doc in row["documents"]
+            if (doc["evidence_policy"] == "evidence" or doc.get("visual_verified"))
+            and (url := public_url(doc["url"]))))[:3]
+        entries[family] = {
+            "name": display_value(row["source_name"]), "status":row["status"], "count":count(row["admitted_count"]),
+            "tabs":row["covered_tabs"], "fields":display_value(row["expected_raw_fields"]),
+            "methods":display_value(row["methods"]), "sources":links,
+        }
+    if set(grouped) != approved_scope or any(len(items)!=summary["source_families"] for items in grouped.values()):
+        raise ValueError("Collection checklist does not cover the approved institutions and families")
+    return {ktid:list(items.values()) for ktid,items in grouped.items()}
+
+
 def panel(cell, shown):
     def fields(key):
         return [x for x in cell.get(key, []) if isinstance(x, str) and SAFE_NAME.fullmatch(x)]
     status = cell["status"]
-    return {
+    result = {
         "verified": count(cell["rows"]), "shown": shown,
         "passages": count(cell["source_passages"]), "reviewed": count(cell.get("attempted_passages", 0)),
         "status": status if status in STATUSES else "collection_gap",
         "missing": fields("focus_missing"), "partial": fields("focus_partial"),
     }
+    if status == "not_applicable":
+        basis = cell.get("applicability",{})
+        result["applicability"] = {"reason":display_value(basis.get("reason")),
+                                   "authority":display_value(basis.get("authority")),
+                                   "source":public_url(basis.get("source_url"))}
+    return result
 
 
 def build(root, baseline, output, preview=False):
@@ -302,7 +348,8 @@ def build(root, baseline, output, preview=False):
         raise ValueError("Baseline site does not match the approved institution list")
     index = "\n".join(line for line in index.splitlines() if not line.startswith(SUMMARY)) + "\n"
 
-    summary = {"institutions": {}, "source_tables": sources}
+    summary = {"institutions": {}, "source_tables": sources,
+               "collection_checklist": collection_checklist(root, approved_scope)}
     files = {}
     visible_tabs = Counter()
     for tab, name in FILES.items():

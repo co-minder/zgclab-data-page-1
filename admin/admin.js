@@ -743,10 +743,36 @@
         (table.columns ? '<br>字段 ' + esc(table.columns.join("、")) : '') + '</li>';
     }).join("");
     var tables = rawRows ? '<details><summary>查看采集源表</summary><ul>' + rawRows + '</ul></details>' : '';
+    var sourceChecklist = (archiveVerification().collection_checklist || {})[String(ktId)] || [];
+    var sourceStatus = {
+      admitted_source_present: "有已归档原件",
+      verified_visual_source_present: "图版已核验",
+      awaiting_capture: "有入口，待采集",
+      awaiting_source_discovery: "待发现来源",
+      awaiting_visual_review: "已归档，待读图",
+      capture_unusable: "抓取结果不可用",
+      discovery_context_only: "已有线索材料",
+      not_applicable: "已核实不适用"
+    };
+    var intake = sourceChecklist.length ? '<details><summary>本机构采集清单（' + esc(sourceChecklist.length) +
+      ' 类）</summary><ul>' + sourceChecklist.map(function (family) {
+        var links = (family.sources || []).filter(validLink).map(function (url, i) {
+          return '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">原件 ' + esc(i + 1) + '</a>';
+        }).join(" · ");
+        return '<li><strong>' + esc(family.name) + '</strong> · ' + esc(sourceStatus[family.status] || "待核验") +
+          ' · ' + esc(family.count) + ' 份可用原件' +
+          '<br>采集字段 ' + esc((family.fields || []).join("、")) +
+          '<br>获取方式 ' + esc((family.methods || []).join("、")) + (links ? '<br>' + links : '') + '</li>';
+      }).join("") + '</ul></details>' : '';
+    var applicability = review.applicability || {};
+    var authority = validLink(applicability.source)
+      ? ' <a href="' + esc(applicability.source) + '" target="_blank" rel="noopener noreferrer">' +
+        esc(applicability.authority || "法定依据") + '</a>' : '';
+    var legal = applicability.reason ? '<p>' + esc(applicability.reason) + authority + '</p>' : '';
     return '<aside class="zga-verification" aria-label="来源与核验">' +
       '<p><strong>' + esc(status) + '</strong> · 核验 ' + esc(review.verified) +
       ' 条 · 展示 ' + esc(review.shown) + ' 条 · 证据片段 ' + esc(review.passages) +
-      ' 个 · 复核 ' + esc(review.reviewed) + ' 个</p>' + gaps + tables + '</aside>';
+      ' 个 · 复核 ' + esc(review.reviewed) + ' 个</p>' + legal + gaps + intake + tables + '</aside>';
   }
 
   function metaItem(label, value) {
