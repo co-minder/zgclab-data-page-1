@@ -26,6 +26,14 @@ FILES = {
     "T13": "fund", "T14": "cooperation", "T15": "conference",
 }
 RISK_FIELDS = "risk_point risk_desc risk_level discover_time"
+RAW_TABLE_REFERENCE_TABS = {
+    "financial_filing_facts": ("T01",),
+    "statutory_registration_events": ("T01",),
+    "records_governance_documents": ("T04",),
+    "records_retention_items": ("T04",),
+    "records_governance_date_observations": ("T04",),
+    "funding_payment_disclosures": ("T11",),
+}
 T01_REGISTRY_FIELDS = ("registration_number", "registry_first_filing_day", "charter_effective_day")
 DISPLAY_FIELDS = {
     "T01": (
@@ -225,7 +233,8 @@ def source_tables(root, checksums, approved_scope, coverage):
                 or not set(by_ktid) <= scope_keys or sum(count(n) for n in by_ktid.values()) != n_rows):
             raise ValueError("Invalid raw observation aggregate")
         sources[name] = {
-            "rows": n_rows, "tabs": sorted(targets), "by_ktid": by_ktid,
+            "rows": n_rows, "tabs": sorted(set(targets).union(RAW_TABLE_REFERENCE_TABS.get(name, ()))),
+            "by_ktid": by_ktid,
             "columns": [column for column in columns if column not in RAW_INTERNAL_COLUMNS],
         }
     return sources
