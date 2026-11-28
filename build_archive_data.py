@@ -154,7 +154,9 @@ def publication_row(row):
     public = {"kt_id": row["ktid"]}
     for field in DISPLAY_FIELDS[tab].split():
         value = fields.get(field)
-        if field == "kt_website" or (field == "network_assets" and isinstance(value, str) and "://" in value):
+        if field in {"kt_website", "consolidation_source_url"} or (
+            field == "network_assets" and isinstance(value, str) and "://" in value
+        ):
             value = public_url(value)
         else:
             value = display_value(value)
@@ -173,7 +175,12 @@ def publication_row(row):
         return None
     if tab == "T10" and not public.get("shareholding") and public.get("shareholding_ratio"):
         public["shareholding"] = public["shareholding_ratio"]
-    public["source_url"] = links[0]
+    if tab == "T12" and public.get("consolidation_source_url"):
+        if source := public_url(fields.get("source_url")):
+            public["source_url"] = source
+            links = [source, *(link for link in links if link != source)]
+    else:
+        public["source_url"] = links[0]
     public["source_urls"] = links[:6]
     return public
 
