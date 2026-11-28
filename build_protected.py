@@ -71,7 +71,10 @@ def main() -> None:
     assets = {}
     total_bytes = 0
     reused = 0
-    archive_assets = [(f"data/institutions/{path.name}", path) for path in [archive / "index.js", *archive_tabs]]
+    archive_paths = [archive / "index.js", *archive_tabs]
+    if (rsi_preview := archive / "rsi.js").is_file():
+        archive_paths.append(rsi_preview)
+    archive_assets = [(f"data/institutions/{path.name}", path) for path in archive_paths]
     files = [(path.relative_to(HERE).as_posix(), path) for path in paths] + archive_assets
     for name, path in files:
         raw = path.read_bytes()

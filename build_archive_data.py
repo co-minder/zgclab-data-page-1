@@ -1053,6 +1053,28 @@ def literal(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":")).replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
 
 
+def rsi_index(index, summary):
+    roster = "window.ZGCLAB_INSTITUTIONS = "
+    if index.count(roster) != 1:
+        raise ValueError("Archive publication requires one institution index")
+    fields = ("status", "verified", "missing", "partial")
+    institutions = {
+        ktid: {tab: {name: cell[name] for name in fields} for tab, cell in cells.items()}
+        for ktid, cells in summary["institutions"].items()
+    }
+    source_tables = {
+        name: {**{key: table[key] for key in ("rows", "admitted", "tabs") if key in table},
+               "typed": "by_ktid" in table}
+        for name, table in summary["source_tables"].items()
+    }
+    projection = {
+        "institutions": institutions, "source_tables": source_tables,
+        **{name: summary[name] for name in ("rsi_progress", "source_field_lineage") if name in summary},
+    }
+    return (index.replace(roster, "window.ZGCLAB_RSI_INSTITUTIONS = ", 1)
+            + "window.ZGCLAB_RSI_VERIFIED = " + literal(projection) + ";\n")
+
+
 def baseline_rows(path, tab):
     text = path.read_text(encoding="utf-8")
     pattern = rf"^window\.ZGCLAB_INST_{tab}\s*=\s*(\[.*?\]);\s*\Z"
@@ -1338,7 +1360,9 @@ def build(root, baseline, output, preview=False, rsi_progress=None):
         if m and int(m.group(1)) in approved_scope:
             line = re.sub(r"(?<=coverage: )\d+", str(visible_tabs[int(m.group(1))]), line, count=1)
         index_lines.append(line)
-    files["index.js"] = "\n".join(index_lines) + "\n" + SUMMARY + literal(summary) + ";\n"
+    index_body = "\n".join(index_lines) + "\n"
+    files["index.js"] = index_body + SUMMARY + literal(summary) + ";\n"
+    files["rsi.js"] = rsi_index(index_body, summary)
 
     output.mkdir(parents=True, exist_ok=True, mode=0o700)
     if output.stat().st_mode & 0o077:

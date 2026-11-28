@@ -91,6 +91,7 @@
     document.body.replaceChildren(...[...parsed.body.childNodes].map((node) => document.importNode(node, true)));
     shellMounted = true;
     window.ZGCLAB_LOADER = (path) => loadScript(path);
+    window.ZGCLAB_LOADER.hasAsset = (path) => Object.prototype.hasOwnProperty.call(manifest.assets, path);
     const lock = document.createElement("button");
     lock.className = "btn access-lock-button";
     lock.id = "lockSession";

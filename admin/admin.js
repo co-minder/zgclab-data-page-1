@@ -1303,7 +1303,10 @@
   }
 
   function rsiInstitution(id) {
-    var institution = getInstitution(id);
+    var roster = window.ZGCLAB_RSI_INSTITUTIONS;
+    var institution = Array.isArray(roster) ? roster.find(function (item) {
+      return String(item.kt_id) === String(id);
+    }) : getInstitution(id);
     if (!institution) return esc(id);
     return '<a href="#/admin/institutions/' + encodeURIComponent(String(id)) + '">' +
       esc(institution.name || id) + '</a>';
@@ -1468,7 +1471,7 @@
 
   function renderRsiView() {
     updateShellCrumb();
-    var snapshot = archiveVerification();
+    var snapshot = window.ZGCLAB_RSI_VERIFIED || archiveVerification();
     var index = snapshot.institutions || {};
     var ids = Object.keys(index).sort(function (a, b) { return Number(a) - Number(b); });
     var progress = snapshot.rsi_progress || {};
@@ -1485,8 +1488,9 @@
     var coverage = rsiSummarize(index, ids);
     var total = coverage.total;
     var sources = Object.entries(snapshot.source_tables || {});
-    var archives = sources.filter(function (entry) { return !entry[1].by_ktid; });
-    var typed = sources.filter(function (entry) { return entry[1].by_ktid; });
+    function isTyped(entry) { return entry[1].typed === true || Boolean(entry[1].by_ktid); }
+    var archives = sources.filter(function (entry) { return !isTyped(entry); });
+    var typed = sources.filter(isTyped);
     function sourceRows(entries) {
       return entries.length ? entries.reduce(function (sum, entry) { return sum + entry[1].rows; }, 0) : null;
     }
@@ -1989,7 +1993,8 @@
       window.scrollTo(0, 0);
     }
 
-    if (Array.isArray(window.ZGCLAB_INSTITUTIONS)) {
+    if ((currentView === "rsi" && window.ZGCLAB_RSI_VERIFIED && Array.isArray(window.ZGCLAB_RSI_INSTITUTIONS)) ||
+        Array.isArray(window.ZGCLAB_INSTITUTIONS)) {
       renderEntry();
       return;
     }

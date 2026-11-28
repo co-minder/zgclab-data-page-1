@@ -1309,8 +1309,11 @@
       const signal = routeController.signal;
       const institution = r.id === "institutions" ? r.extra : r.id;
       const admin = ensureAdminLoaded();
+      const rsiPath = "data/institutions/rsi.js";
+      const rsiIndex = window.ZGCLAB_LOADER?.hasAsset?.(rsiPath)
+        ? rsiPath : "data/institutions/index.js";
       const ready = isRsi && window.ZGCLAB_LOADER
-        ? Promise.all([admin, loadAsset("data/institutions/index.js")])
+        ? Promise.all([admin, loadAsset(rsiIndex)])
         : admin;
       return ready.then(() => {
         if (!signal.aborted) window.ZGCLAB_ADMIN(institution || "list", r.params, signal);
