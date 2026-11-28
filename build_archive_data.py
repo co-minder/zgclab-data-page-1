@@ -160,6 +160,12 @@ def publication_row(row):
             value = display_value(value)
         if value is not None:
             public[field] = value
+    if tab == "T11" and not public.get("funder_name"):
+        for name_field in ("funder_name_zh", "funder_name_en"):
+            name = display_value(fields.get(name_field))
+            if isinstance(name, str):
+                public["funder_name"] = name
+                break
     if tab == "T01":
         if not any(public.get(field) for field in IDENTITIES[tab]):
             return None
