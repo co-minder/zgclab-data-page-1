@@ -240,15 +240,22 @@ def source_tables(root, checksums, approved_scope, coverage):
     return sources
 
 
-def registry_source_links(receipts):
+def profile_source_links(receipts):
     links = {}
     for receipt in receipts:
-        if receipt["tab"] != "T01" or receipt["field"] not in T01_REGISTRY_FIELDS:
+        if receipt["tab"] != "T01":
+            continue
+        field = receipt["field"]
+        if field in T01_REGISTRY_FIELDS:
+            raw_table = "statutory_entity_certifications"
+        elif field == "kt_establish_time" and receipt.get("round") == "issuer_founding_first_fill":
+            raw_table = "organization_profiles"
+        else:
             continue
         by_field = links.setdefault(receipt["ktid"], {})
-        value_links = by_field.setdefault((receipt["field"], receipt["value"]), [])
+        value_links = by_field.setdefault((field, receipt["value"]), [])
         for ref in receipt["evidence"]:
-            if ref.get("raw_table") == "statutory_entity_certifications":
+            if ref.get("raw_table") == raw_table:
                 url = public_url(ref.get("url"))
                 if url and url not in value_links:
                     value_links.append(url)
@@ -276,7 +283,7 @@ def read_delivery(root, preview):
 
     counts = Counter()
     published = {tab: [] for tab in FILES}
-    registry_links = registry_source_links(receipts)
+    profile_links = profile_source_links(receipts)
     for row in delivery:
         kid, tab = row["ktid"], row["tab"]
         key = f"{kid}/{tab}"
@@ -287,13 +294,16 @@ def read_delivery(root, preview):
         counts[key] += 1
         projection = publication_row(row)
         if projection is not None:
-            if tab == "T01" and kid in registry_links:
+            if tab == "T01" and kid in profile_links:
                 links = list(dict.fromkeys(
                     link for field in T01_REGISTRY_FIELDS
-                    for link in registry_links[kid].get((field, projection.get(field)), ())
+                    for link in profile_links[kid].get((field, projection.get(field)), ())
                 ))
                 if links:
                     projection["registry_source_urls"] = links
+                founding = profile_links[kid].get(("kt_establish_time", projection.get("kt_establish_time")), ())
+                if founding:
+                    projection["founding_source_url"] = founding[0]
             published[tab].append(projection)
     for key, cell in cells.items():
         if count(cell["rows"]) != counts[key]:

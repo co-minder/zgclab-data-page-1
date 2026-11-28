@@ -744,7 +744,12 @@
         columns.forEach(function (key) {
           var value = entry.row[key];
           if (key === "source_url" && (verified || value == null) && entry.row.source_urls) value = entry.row.source_urls;
-          cells.push('<td>' + cellHtml(value, resolveField(def, key)) + '</td>');
+          var content = cellHtml(value, resolveField(def, key));
+          if (verified && key === "kt_establish_time" && value && validLink(entry.row.founding_source_url)) {
+            content = '<a href="' + esc(entry.row.founding_source_url) + '" target="_blank" rel="noopener noreferrer">' +
+              esc(value) + '</a>';
+          }
+          cells.push('<td>' + content + '</td>');
         });
         cells.push('<td class="zga-ops">' + rowOps(def.code, entry.key) + '</td>');
         body += '<tr>' + cells.join("") + '</tr>';
