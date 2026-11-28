@@ -1256,14 +1256,19 @@
   }
 
   function rsiSummarize(index, ids) {
-    var total = { rows: 0, covered: 0, na: 0, missing: 0, complete: 0 };
+    var total = { rows: 0, covered: 0, na: 0, missing: 0, complete: 0, gaps: 0 };
     var tabs = TABS.map(function (tab) {
-      var result = { tab: tab, rows: 0, covered: 0, na: 0, missing: 0, complete: 0 };
+      var result = { tab: tab, rows: 0, covered: 0, na: 0, missing: 0, complete: 0, gaps: 0 };
       ids.forEach(function (id) {
         var cell = (index[id] || {})[tab.code] || {};
         if (cell.status === "not_applicable") {
           result.na++;
-        } else if (cell.verified > 0) {
+          return;
+        }
+        var missing = Array.isArray(cell.missing) ? cell.missing : [];
+        var partial = Array.isArray(cell.partial) ? cell.partial : [];
+        result.gaps += new Set(missing.concat(partial)).size;
+        if (cell.verified > 0) {
           result.covered++;
           result.rows += cell.verified;
           if (Array.isArray(cell.missing) && Array.isArray(cell.partial) &&
@@ -1449,14 +1454,20 @@
     var measures = '<dl class="zga-rsi-metrics">' + kpis.map(function (item) {
       return '<div><dt>' + item[0] + '</dt><dd>' + rsiNumber(item[1]) + '</dd></div>';
     }).join("") + '</dl>';
+    var showGaps = progress.priority_field_gaps === total.gaps;
+    var coverageHeadings = ["交付栏", "已核验记录", "有记录", "不适用", "空栏", "各行重点字段齐"];
+    if (showGaps) coverageHeadings.push("重点字段待补");
     var tabRows = coverage.tabs.map(function (item) {
+      var cells = [item.rows, item.covered, item.na, item.missing, item.complete];
+      if (showGaps) cells.push(item.gaps);
       return rsiRow('<span class="zga-rsi-code">' + item.tab.code + '</span> ' + esc(item.tab.label),
-        [item.rows, item.covered, item.na, item.missing, item.complete].map(rsiNumber));
+        cells.map(rsiNumber));
     });
     html += rsiSection("rsi-chain", "从采集到交付", chain + rsiLayerDetails(archives, typed, labels));
     html += rsiSection("rsi-coverage", "当前覆盖", measures +
-      rsiTable("各交付栏覆盖", ["交付栏", "已核验记录", "有记录", "不适用", "空栏", "各行重点字段齐"], tabRows),
-      "覆盖按机构 × 栏目计。重点字段齐要求该栏每条记录的重点字段均有值。");
+      rsiTable("各交付栏覆盖", coverageHeadings, tabRows),
+      "覆盖按机构 × 栏目计。重点字段齐要求该栏每条记录的重点字段均有值。" +
+      (showGaps ? " 共 " + rsiNumber(total.gaps) + " 个机构 × 栏目 × 字段待补。" : ""));
     html += rsiLatestRound(rounds[rounds.length - 1], labels);
     html += rsiRoundHistory(rounds, ids.length * TABS.length);
     html += rsiCollectionMatrix(progress.collection_by_institution || {}, ids,
