@@ -1327,8 +1327,14 @@
         if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
       });
       document.querySelectorAll(".topbar-entry").forEach((a) => a.classList.add("active"));
+      const signal = routeController.signal;
+      view.innerHTML = '<div class="skeleton">正在加载推演系统…</div>';
       return ensureSystemsLoaded().then(function () {
-        return window.ZGCLAB_SYSTEMS(sid, r.params.get("tab") || null);
+        if (!signal.aborted) return window.ZGCLAB_SYSTEMS(sid, r.params.get("tab") || null);
+      }).catch(function () {
+        if (signal.aborted) return;
+        view.innerHTML = '<div class="empty">推演系统加载失败。<br><button class="btn" type="button">重试</button></div>';
+        view.querySelector("button").addEventListener("click", route);
       });
     }
     return viewOverview();
@@ -1368,12 +1374,8 @@
     systemsLoading = chain.reduce(function (p, item) {
       return p.then(function () {
         if (item.ready()) return null;
-        return new Promise(function (resolve, reject) {
-          const s = document.createElement("script");
-          s.src = item.src;
-          s.onload = resolve;
-          s.onerror = function () { reject(new Error("加载失败：" + item.src)); };
-          document.head.appendChild(s);
+        return loadAsset(item.src).then(function () {
+          if (!item.ready()) throw new Error("加载失败：" + item.src);
         });
       });
     }, Promise.resolve()).catch(function (err) {

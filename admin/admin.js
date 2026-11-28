@@ -261,9 +261,9 @@
   var memoryStore = null;
   var verifiedDrafts = Object.create(null);
   var storageAvailable = true;
-  var dataReady = false;
-  var dataPromise = null;
-  var pendingWarning = "";
+  var indexPromise = null;
+  var tabPromises = Object.create(null);
+  var currentSignal = null;
   var renderToken = 0;
   var currentView = "list";
   var currentKtId = null;
@@ -560,38 +560,51 @@
     });
   }
 
-  function ensureData() {
-    if (dataReady) return Promise.resolve();
-    if (dataPromise) return dataPromise;
-    var failed = [];
-    var chain = Promise.resolve();
-    if (!Array.isArray(window.ZGCLAB_INSTITUTIONS)) {
-      chain = chain.then(function () { return loadScript("data/institutions/index.js"); });
-    }
-    TABS.forEach(function (def) {
-      chain = chain.then(function () {
-        if (window[def.globalName]) return null;
-        return loadScript("data/institutions/" + def.file).then(function () {
-          if (!window[def.globalName]) failed.push(def.code);
-        }).catch(function () {
-          failed.push(def.code);
-        });
+  function ensureIndex() {
+    if (Array.isArray(window.ZGCLAB_INSTITUTIONS)) return Promise.resolve();
+    if (!indexPromise) {
+      indexPromise = loadScript("data/institutions/index.js").then(function () {
+        if (!Array.isArray(window.ZGCLAB_INSTITUTIONS)) {
+          throw new Error("机构列表数据加载失败：data/institutions/index.js");
+        }
+      }).catch(function (error) {
+        indexPromise = null;
+        throw error;
       });
-    });
-    dataPromise = chain.then(function () {
-      if (!Array.isArray(window.ZGCLAB_INSTITUTIONS)) {
-        throw new Error("机构列表数据加载失败：data/institutions/index.js");
+    }
+    return indexPromise;
+  }
+
+  function ensureTab(def) {
+    if (Array.isArray(window[def.globalName])) return Promise.resolve();
+    if (!tabPromises[def.code]) {
+      tabPromises[def.code] = loadScript("data/institutions/" + def.file).then(function () {
+        if (!Array.isArray(window[def.globalName])) throw new Error("子表数据无效");
+      }).finally(function () { delete tabPromises[def.code]; });
+    }
+    return tabPromises[def.code];
+  }
+
+  function currentRender(token, signal) {
+    return token === renderToken && !(signal && signal.aborted) && document.body.dataset.route === "admin";
+  }
+
+  function renderDetailTab(opts) {
+    var token = ++renderToken;
+    var def = TAB_BY_CODE[activeTab];
+    if (!getInstitution(currentKtId) || Array.isArray(window[def.globalName])) {
+      renderCurrent(opts);
+      return;
+    }
+    var signal = currentSignal;
+    renderCurrent(Object.assign({}, opts, { tabStatus: "loading" }));
+    ensureTab(def).then(function () {
+      if (currentRender(token, signal)) renderCurrent(opts);
+    }).catch(function () {
+      if (currentRender(token, signal)) {
+        renderCurrent(Object.assign({}, opts, { tabStatus: "failed" }));
       }
-      dataReady = true;
-      if (failed.length) {
-        pendingWarning = "部分子表数据加载失败：" + failed.join("、") + "（按空表显示）";
-      }
-      return { failed: failed };
-    }).catch(function (err) {
-      dataPromise = null;
-      throw err;
     });
-    return dataPromise;
   }
 
   /* ---------- 水印 ---------- */
@@ -977,7 +990,16 @@
     return '<div class="zga-meta-item"><dt>' + esc(label) + '</dt><dd>' + esc(value == null || value === "" ? "—" : value) + '</dd></div>';
   }
 
-  function buildDetailHtml(inst) {
+  function tabCount(ktId, def) {
+    var cell = verifiedCell(ktId, def.code);
+    var tables = cell ? verifiedDrafts : store.tables;
+    var bucket = tables[String(ktId)];
+    if (bucket && Array.isArray(bucket[def.code])) return bucket[def.code].length;
+    if (Array.isArray(window[def.globalName])) return getRows(ktId, def.code).length;
+    return cell && Number.isSafeInteger(cell.shown) ? cell.shown : "—";
+  }
+
+  function buildDetailHtml(inst, opts) {
     var name = inst && inst.name != null ? String(inst.name) : "未命名机构";
     var hardKt = inst && inst.kt_id != null ? inst.kt_id : currentKtId;
     var dataId = inst && inst.data_id != null ? inst.data_id : (inst && inst.archive_id != null ? inst.archive_id : "—");
@@ -986,17 +1008,36 @@
     var nameTitle = inst && inst.name_en ? ' title="' + esc(inst.name_en) + '"' : "";
 
     var tabButtons = TABS.map(function (def) {
-      var count = getRows(currentKtId, def.code).length;
+      var count = tabCount(currentKtId, def);
       var active = def.code === activeTab;
       return '<button type="button" role="tab" aria-selected="' + (active ? "true" : "false") + '" class="zga-tab' + (active ? " is-active" : "") + '" data-act="tab" data-tab="' + def.code + '">' +
         esc(def.label) + '<span class="zga-tab-count">' + count + '</span></button>';
     }).join("");
 
     var def = TAB_BY_CODE[activeTab] || TABS[0];
-    var rows = getRows(currentKtId, def.code);
-    var entries = rowsWithKeys(rows);
-    var pageData = paginate(entries, tabPages[def.code] || 1);
-    tabPages[def.code] = pageData.page;
+    var tabBody;
+    if (opts.tabStatus === "loading") {
+      tabBody = '<div class="zga-card zga-loading" role="status">正在加载所选子表…</div>';
+    } else if (opts.tabStatus === "failed") {
+      tabBody = '<div class="zga-card zga-error" role="alert"><p>所选子表加载失败。</p>' +
+        '<button type="button" class="zga-btn zga-btn-primary" data-act="retry-tab">重新加载</button></div>';
+    } else {
+      var rows = getRows(currentKtId, def.code);
+      var entries = rowsWithKeys(rows);
+      var pageData = paginate(entries, tabPages[def.code] || 1);
+      tabPages[def.code] = pageData.page;
+      tabBody =
+          '<div class="zga-tab-toolbar">' +
+            '<div class="zga-tab-title"><h2>' + esc(def.label) + '数据维护</h2><p>共 ' + pageData.total + ' 条记录</p></div>' +
+            '<div class="zga-toolbar-actions">' +
+              '<button type="button" class="zga-btn" data-act="task-open" data-tab="' + def.code + '">下发数据更新任务</button>' +
+              '<button type="button" class="zga-btn zga-btn-primary" data-act="add-row" data-code="' + def.code + '">+ 新增</button>' +
+            '</div>' +
+          '</div>' +
+          verificationPanel(def, currentKtId) +
+          buildDetailTable(def, pageData) +
+          buildPager(pageData, "detail");
+    }
 
     return '<div class="zga-page">' +
       '<div class="zga-breadcrumb">' +
@@ -1018,29 +1059,20 @@
       '<section class="zga-card zga-tabs-card">' +
         '<div class="zga-tabs" role="tablist" aria-label="机构子表">' + tabButtons + '</div>' +
         '<div class="zga-tab-panel" role="tabpanel" aria-label="' + esc(def.label) + '">' +
-          '<div class="zga-tab-toolbar">' +
-            '<div class="zga-tab-title"><h2>' + esc(def.label) + '数据维护</h2><p>共 ' + pageData.total + ' 条记录</p></div>' +
-            '<div class="zga-toolbar-actions">' +
-              '<button type="button" class="zga-btn" data-act="task-open" data-tab="' + def.code + '">下发数据更新任务</button>' +
-              '<button type="button" class="zga-btn zga-btn-primary" data-act="add-row" data-code="' + def.code + '">+ 新增</button>' +
-            '</div>' +
-          '</div>' +
-          verificationPanel(def, currentKtId) +
-          buildDetailTable(def, pageData) +
-          buildPager(pageData, "detail") +
+          tabBody +
         '</div>' +
       '</section>' +
       '</div>';
   }
 
-  function renderDetailView() {
+  function renderDetailView(opts) {
     var inst = getInstitution(currentKtId);
     updateShellCrumb();
     if (!inst) {
       mount('<div class="zga-page"><div class="zga-card zga-notfound"><h1>未找到机构</h1><p>机构编号 ' + esc(currentKtId) + ' 不在当前机构列表中。</p><a class="zga-btn zga-btn-primary" href="#/admin">返回机构列表</a></div></div>');
       return;
     }
-    mount(buildDetailHtml(inst));
+    mount(buildDetailHtml(inst, opts));
   }
 
   /* ---------- RSI 探索进度 ---------- */
@@ -1257,7 +1289,7 @@
     var y = window.scrollY || document.documentElement.scrollTop || 0;
     if (currentView === "list") renderListView();
     else if (currentView === "rsi") renderRsiView();
-    else renderDetailView();
+    else renderDetailView(opts);
     if (opts.preserveScroll) window.scrollTo(0, y);
   }
 
@@ -1587,7 +1619,7 @@
           var params = new URLSearchParams(hash[1] || "");
           params.set("tab", activeTab);
           history.replaceState(null, "", hash[0] + "?" + params);
-          renderCurrent({ preserveScroll: true });
+          renderDetailTab({ preserveScroll: true });
         }
       } else if (act === "add-row") {
         openRowForm(target.getAttribute("data-code"), null);
@@ -1621,8 +1653,11 @@
         var input = root.querySelector("#zga-search-input");
         if (input) input.value = "";
         refreshListResults(root);
+      } else if (act === "retry-tab") {
+        renderDetailTab({ preserveScroll: true });
       } else if (act === "retry") {
-        ZGCLAB_ADMIN(currentView === "detail" ? currentKtId : currentView, null);
+        ZGCLAB_ADMIN(currentView === "detail" ? currentKtId : currentView,
+          new URLSearchParams(window.location.hash.split("?")[1] || ""), currentSignal);
       }
     });
 
@@ -1656,6 +1691,7 @@
   /* ---------- 路由入口 ---------- */
   function ZGCLAB_ADMIN(route, params, signal) {
     var currentToken = ++renderToken;
+    currentSignal = signal;
     var isList = !route || route === "list" || route === "institutions";
 
     if (route === "rsi") {
@@ -1681,25 +1717,25 @@
 
     updateShellCrumb();
 
-    if (dataReady) {
-      renderCurrent();
+    function renderEntry() {
+      if (currentView === "detail") renderDetailTab({});
+      else renderCurrent();
       window.scrollTo(0, 0);
+    }
+
+    if (Array.isArray(window.ZGCLAB_INSTITUTIONS)) {
+      renderEntry();
       return;
     }
 
-    mount('<div class="zga-page"><div class="zga-card zga-loading">正在加载机构档案数据…</div></div>');
-    ensureData().then(function () {
-      if (currentToken !== renderToken || (signal && signal.aborted) || document.body.dataset.route !== "admin") return;
-      renderCurrent();
-      if (pendingWarning) {
-        showToast(pendingWarning);
-        pendingWarning = "";
-      }
-      window.scrollTo(0, 0);
+    mount('<div class="zga-page"><div class="zga-card zga-loading">正在加载机构索引…</div></div>');
+    ensureIndex().then(function () {
+      if (currentRender(currentToken, signal)) renderEntry();
     }).catch(function (err) {
-      if (currentToken !== renderToken || (signal && signal.aborted) || document.body.dataset.route !== "admin") return;
+      if (!currentRender(currentToken, signal)) return;
       var message = err && err.message ? err.message : String(err);
-      mount('<div class="zga-page"><div class="zga-card zga-error"><h1>机构档案加载失败</h1><p>' + esc(message) + '</p><button type="button" class="zga-btn zga-btn-primary" data-act="retry">重新加载</button></div></div>');
+      mount('<div class="zga-page"><div class="zga-card zga-error"><h1>机构档案加载失败</h1><p>' +
+        esc(message) + '</p><button type="button" class="zga-btn zga-btn-primary" data-act="retry">重新加载</button></div></div>');
     });
   }
 
