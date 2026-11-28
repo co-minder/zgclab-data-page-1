@@ -618,6 +618,9 @@ def panel(cell, shown):
             result["applicability"]["entity_source"] = entity_source
         if system_source := public_url(basis.get("system_membership_evidence", {}).get("source_url")):
             result["applicability"]["system_source"] = system_source
+        guidance = basis.get("statutory_evidence", {}).get("registrar_guidance_no_owners", {})
+        if guidance_source := public_url(guidance.get("source_url")):
+            result["applicability"]["guidance_source"] = guidance_source
     return result
 
 

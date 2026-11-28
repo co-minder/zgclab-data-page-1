@@ -945,8 +945,10 @@
       ? ' <a href="' + esc(applicability.entity_source) + '" target="_blank" rel="noopener noreferrer">主体身份原件</a>' : '';
     var systemSource = validLink(applicability.system_source)
       ? ' <a href="' + esc(applicability.system_source) + '" target="_blank" rel="noopener noreferrer">大学体系章程</a>' : '';
+    var guidanceSource = validLink(applicability.guidance_source)
+      ? ' <a href="' + esc(applicability.guidance_source) + '" target="_blank" rel="noopener noreferrer">登记机关说明</a>' : '';
     var legal = applicability.reason
-      ? '<p>' + esc(applicability.reason) + authority + entitySource + systemSource + '</p>' : '';
+      ? '<p>' + esc(applicability.reason) + authority + entitySource + systemSource + guidanceSource + '</p>' : '';
     return '<aside class="zga-verification" aria-label="来源与核验">' +
       '<p><strong>' + esc(status) + '</strong> · 核验 ' + esc(review.verified) +
       ' 条 · 展示 ' + esc(review.shown) + ' 条 · 证据片段 ' + esc(review.passages) +
