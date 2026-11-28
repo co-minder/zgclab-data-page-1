@@ -126,13 +126,14 @@
       code: "T08", label: "招聘情况", globalName: "ZGCLAB_INST_T08", file: "T08_recruit.js",
       fields: [
         f("job_position", "招聘岗位", "text", { required: true, width: 180 }),
+        f("org_name", "招聘单位", "text", { width: 180 }),
         f("job_content", "工作内容", "textarea", { width: 280, rows: 3 }),
         f("job_requirement", "任职要求", "textarea", { width: 280, rows: 3 }),
         f("location", "地点", "text", { width: 120 }),
         f("publish_date", "发布时间", "date", { width: 120 }),
         f("application_deadline", "申请截止日", "date", { width: 120 })
       ],
-      columns: ["job_position", "job_content", "job_requirement", "location", "publish_date", "application_deadline", "source_url"]
+      columns: ["job_position", "org_name", "job_content", "job_requirement", "location", "publish_date", "application_deadline", "source_url"]
     },
     {
       code: "T09", label: "网络资产", globalName: "ZGCLAB_INST_T09", file: "T09_network_asset.js",
@@ -941,8 +942,11 @@
       ? ' <a href="' + esc(applicability.source) + '" target="_blank" rel="noopener noreferrer">' +
         esc(applicability.authority || "法定依据") + '</a>' : '';
     var entitySource = validLink(applicability.entity_source)
-      ? ' <a href="' + esc(applicability.entity_source) + '" target="_blank" rel="noopener noreferrer">法人登记原件</a>' : '';
-    var legal = applicability.reason ? '<p>' + esc(applicability.reason) + authority + entitySource + '</p>' : '';
+      ? ' <a href="' + esc(applicability.entity_source) + '" target="_blank" rel="noopener noreferrer">主体身份原件</a>' : '';
+    var systemSource = validLink(applicability.system_source)
+      ? ' <a href="' + esc(applicability.system_source) + '" target="_blank" rel="noopener noreferrer">大学体系章程</a>' : '';
+    var legal = applicability.reason
+      ? '<p>' + esc(applicability.reason) + authority + entitySource + systemSource + '</p>' : '';
     return '<aside class="zga-verification" aria-label="来源与核验">' +
       '<p><strong>' + esc(status) + '</strong> · 核验 ' + esc(review.verified) +
       ' 条 · 展示 ' + esc(review.shown) + ' 条 · 证据片段 ' + esc(review.passages) +

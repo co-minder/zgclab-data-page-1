@@ -46,7 +46,7 @@ DISPLAY_FIELDS = {
     "T04": RISK_FIELDS, "T05": RISK_FIELDS,
     "T06": "dept_name dept_manager dept_function tag parent_unit_name chart_as_of chart_period_label",
     "T07": "person_name position staff_status appointment_announced_day appointment_effective_day career_exp",
-    "T08": "job_position job_content job_requirement location publish_date application_deadline",
+    "T08": "job_position org_name job_content job_requirement location publish_date application_deadline",
     "T09": "asset_type asset_desc network_assets observed_date",
     "T10": "shareholder_name institution_nature business_description investment_preference other_summary shareholding shareholding_ratio investment_time tags",
     "T11": "funder_name award_program award_year statement_fiscal_period_end assistance_purpose institution_nature business_description activity_preference other_summary funding_time funder_amount tags",
@@ -57,6 +57,8 @@ DISPLAY_FIELDS = {
     "T15": "conference_name conference_type organization_roles topic start_date end_date location organizers participant_organizations participants",
 }
 PUBLIC_FIELD_SOURCE_FIELDS = {
+    "T08": ("location", "job_requirement", "org_name"),
+    "T12": ("control_basis", "shareholding_ratio"),
     "T07": ("appointment_announced_day", "appointment_effective_day", "staff_status"),
     "T13": ("fund_management_body", "fund_announced_date"),
 }
@@ -614,6 +616,8 @@ def panel(cell, shown):
                                    "source":public_url(basis.get("source_url"))}
         if entity_source := public_url(basis.get("entity_source_url")):
             result["applicability"]["entity_source"] = entity_source
+        if system_source := public_url(basis.get("system_membership_evidence", {}).get("source_url")):
+            result["applicability"]["system_source"] = system_source
     return result
 
 
