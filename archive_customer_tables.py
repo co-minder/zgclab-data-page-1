@@ -1,5 +1,6 @@
 """Build additional institution views from signed source ledgers and exact originals."""
 import csv
+from datetime import date as calendar_date
 from hashlib import sha256
 import io
 import json
@@ -189,6 +190,20 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental):
             keys = ("event_name", "session_name", "session_date", "start_time", "end_time")
             d = {k: row[k] for k in keys}
             add("T20", row["kt_id"], row["source_url"], tuple(d.values()), **d)
+    for row, channels in original_mapped_rows(root, sums, read_signed, supplemental or {}, "original_sessions", "T20"):
+        d = row["values"]
+        keys = ("event_name", "session_name", "session_date", "start_time", "end_time")
+        values = {k: d.get(k) for k in keys}
+        clock = re.compile(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]")
+        day = calendar_date.fromisoformat(d["session_date"])
+        if (day.isoformat() != d["session_date"] or not clock.fullmatch(d["start_time"])
+                or (d.get("end_time") and (not clock.fullmatch(d["end_time"])
+                                        or d["end_time"] <= d["start_time"]))
+                or not {"event_name","session_name","session_date","start_time"} <= row["field_evidence"].keys()
+                or (d.get("end_time") and "end_time" not in row["field_evidence"])):
+            raise ValueError("Agenda fields must reflect explicitly scheduled session times")
+        add("T20", row["kt_id"], d["source_url"], tuple(values.values()), **values,
+            time_basis="主办方原定议程", source_channel="、".join(channels))
     return {tab: [row for _, row in sorted(data.items(), key=lambda item: (item[0][0], str(item[0][1:]))) ]
             for tab, data in tables.items()}
 
@@ -210,10 +225,11 @@ def original_mapped_rows(root, sums, read_signed, supplement, batch, tab):
         required = {"T16": ("entity", "event_title", "event_type"),
                     "T17": ("metric", "value", "unit", "period_end", "filing_type"),
                     "T18": ("transaction_kind", "program", "amount", "currency", "period"),
-                    "T19": ("title", "output_type")}
+                    "T19": ("title", "output_type"),
+                    "T20": ("event_name", "session_name", "session_date", "start_time")}
         if (not row["original_sources"] or row.get("tab") != tab or not row.get("field_evidence")
                 or any(event.get(k) is None or event[k] == "" for k in (*required[tab], "source_url"))
-                or RESTRICTED.search(event.get("event_title") or event.get("title") or event.get("program") or "")):
+                or RESTRICTED.search(event.get("event_title") or event.get("title") or event.get("program") or event.get("session_name") or "")):
             raise ValueError("Published row must bind its expected public original fields")
         channels = set()
         for ref in row["original_sources"]:

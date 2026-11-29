@@ -334,9 +334,11 @@
         f("session_name", "议程名称", "text", { required: true, width: 205 }),
         f("session_date", "议程日期", "date", { width: 120 }),
         f("start_time", "开始时间", "text", { width: 115 }),
-        f("end_time", "结束时间", "text", { width: 115 })
+        f("end_time", "结束时间", "text", { width: 115 }),
+        f("time_basis", "时间口径", "text", { width: 150 }),
+        f("source_channel", "原始资料类型", "text", { width: 145 })
       ],
-      columns: ["event_name", "session_name", "session_date", "start_time", "end_time", "source_url"]
+      columns: ["event_name", "session_name", "session_date", "start_time", "end_time", "time_basis", "source_channel", "source_url"]
     }
   ];
 
