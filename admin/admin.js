@@ -890,7 +890,12 @@
 
   var T17_AUDIT_FIELDS = {
     audited_printed_amount: f("audited_printed_amount", "财报原列金额与单位", "text", { width: 185 }),
-    financial_statement_scope: f("financial_statement_scope", "财报科目适用范围", "text", { width: 235 })
+    financial_statement_scope: f("financial_statement_scope", "财报科目适用范围", "text", { width: 235 }),
+    sec_filed_date: f("sec_filed_date", "10-K 申报日", "date", {width: 130}),
+    sec_financial_year: f("sec_financial_year", "财年", "text", {width: 100}),
+    sec_period_start: f("sec_period_start", "报告期起日", "date", {width: 130}),
+    sec_accession: f("sec_accession", "10-K 申报编号", "text", {width: 175}),
+    sec_report: f("sec_report", "10-K 年报原件", "url", {width: 200})
   };
 
   var T18_DISCLOSURE_FIELDS = {
@@ -1256,6 +1261,7 @@
     if (!review) return "";
     var status = {
       has_supported_rows: "已核验",
+      filled: "已有来源记录",
       filled_with_open_fields: "已核验，仍有字段待补",
       evidence_without_confirmed_row: "已检查材料，尚无可入表记录",
       awaiting_applicability: "适用性待确认",

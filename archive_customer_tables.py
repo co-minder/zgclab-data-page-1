@@ -204,6 +204,7 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental, *
             raise ValueError("Agenda fields must reflect explicitly scheduled session times")
         add("T20", row["kt_id"], d["source_url"], tuple(values.values()), **values,
             time_basis="主办方原定议程", source_channel="、".join(channels))
+    from archive_sec_annual import sec_annual_metrics
     from archive_source_catalogs import audited_metrics, governance_events, repository_outputs
     details = (("T16", governance_events((supplemental or {}).get("issuer_governance", {}))),
                ("T17", audited_metrics((supplemental or {}).get("audited_financials", {}), tables["T17"].values())),
@@ -211,6 +212,10 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental, *
     for tab, rows in details:
         for kid, url, key, values in rows:
             add(tab, kid, url, key, **values)
+    for kid, url, key, values in sec_annual_metrics(
+        (supplemental or {}).get("sec_annual"), tables["T17"].values(), METRICS
+    ):
+        add("T17", kid, url, ("sec_annual", *key), **values)
     for index, row in enumerate(funding_details):
         details = dict(row)
         kid, source = details.pop("kt_id"), details.pop("source_url")

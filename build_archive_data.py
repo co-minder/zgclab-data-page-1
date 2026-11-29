@@ -1865,13 +1865,16 @@ def verified_rsi_progress(path, root, approved_scope, cells, sources):
 def build(root, baseline, output, preview=False, rsi_progress=None, funding_proof=None, funding_proof_sha256=None,
           customer_tables=None, customer_tables_sha256=None, federal_subgrant_observations=None,
           federal_subgrant_sha256=None, ies_award_observations=None, ies_award_sha256=None,
-          prime_award_observations=None, prime_award_sha256=None):
+          prime_award_observations=None, prime_award_sha256=None,
+          sec_annual_observations=None, sec_annual_sha256=None):
     from archive_customer_tables import FILES as EXTRA_FILES, extension_tables, read_supplement
     root, baseline, output = [p.resolve() for p in (root, baseline, output)]
     if (output in (root, baseline) or output.is_relative_to(root) or output.is_relative_to(HERE)
             or any((p / ".git").exists() for p in [output, *output.parents])):
         raise ValueError("Use a private output directory outside the Git worktree and delivery")
     supplement = read_supplement(customer_tables, customer_tables_sha256) or {}
+    if sec_annual := read_supplement(sec_annual_observations, sec_annual_sha256):
+        supplement["sec_annual"] = sec_annual
     subgrants = merge_federal_subgrants(
         supplement.get("federal_subgrants"), federal_subgrant_observations, federal_subgrant_sha256
     )
@@ -1952,6 +1955,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("cordis_partnerships", "欧盟项目终期报告", "T14", "rows"),
         ("historical_trademark_profiles", "美国商标历史文献中的组织信息", "T01", "rows"),
         ("audited_financials", "非营利机构审计财报与公立大学校区分表", "T17", "rows"),
+        ("sec_annual", "SEC 历年 10-K 财务指标", "T17", "rows"),
         ("issuer_governance", "发行人章程变更法定申报", "T16", "rows"),
     ):
         group = supplement.get(name)
@@ -2104,13 +2108,16 @@ def main():
     parser.add_argument("--ies-award-sha256")
     parser.add_argument("--prime-award-observations", type=Path)
     parser.add_argument("--prime-award-sha256")
+    parser.add_argument("--sec-annual-observations", type=Path)
+    parser.add_argument("--sec-annual-sha256")
     args = parser.parse_args()
     try:
         report = build(args.delivery, args.baseline, args.output, args.preview, args.rsi_progress,
                        args.funding_proof, args.funding_proof_sha256, args.customer_tables, args.customer_tables_sha256,
                        args.federal_subgrant_observations, args.federal_subgrant_sha256,
                        args.ies_award_observations, args.ies_award_sha256,
-                       args.prime_award_observations, args.prime_award_sha256)
+                       args.prime_award_observations, args.prime_award_sha256,
+                       args.sec_annual_observations, args.sec_annual_sha256)
     except (KeyError, ValueError, TypeError, OSError) as exc:
         parser.exit(1, f"Archive release refused: {exc}\n")
     print(json.dumps(report, ensure_ascii=False, sort_keys=True))
