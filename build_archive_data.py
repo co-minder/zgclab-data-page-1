@@ -1869,7 +1869,8 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
           sec_annual_observations=None, sec_annual_sha256=None,
           gleif_observations=None, gleif_sha256=None,
           named_project_observations=None, named_project_sha256=None,
-          agenda_observations=None, agenda_sha256=None):
+          agenda_observations=None, agenda_sha256=None,
+          profile_observations=None, profile_sha256=None):
     from archive_customer_tables import FILES as EXTRA_FILES, extension_tables, read_supplement
     root, baseline, output = [p.resolve() for p in (root, baseline, output)]
     if (output in (root, baseline) or output.is_relative_to(root) or output.is_relative_to(HERE)
@@ -1889,7 +1890,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
     )
     from archive_public_source_additions import (
         append_public, apply_named_projects, cordis_partnerships, education_awards, education_partnerships, education_transaction,
-        filed_institutional_holdings, fill_event_agendas, fill_gleif_relationships, fill_prime_assistance_names, fill_retained_recruitment, fill_roster_affiliations,
+        filed_institutional_holdings, fill_endowment_disclosures, fill_event_agendas, fill_fund_factsheets, fill_gleif_relationships, fill_official_identity_profiles, fill_prime_assistance_names, fill_proxy_share_fields, fill_retained_recruitment, fill_roster_affiliations,
         historical_trademark_profiles, issuer_subsidiaries, managed_funds, merge_education_replay,
         prime_award_transactions, recruitment_programs
     )
@@ -1927,6 +1928,16 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
     append_public(published, cells, "T08", recruitment_programs(
         supplement.get("recruitment_programs", {}), approved_scope, published["T08"]
     ))
+    proxy_file = "raw-observations/ownership_disclosures.jsonl"
+    delivery_checksums = json.loads((root / "delivery.json").read_bytes())["files"]
+    proxy_share_rows = []
+    if proxy_fields := supplement.get("verified_proxy_numbers"):
+        if proxy_fields["raw_observations_sha256"] != delivery_checksums[proxy_file]:
+            raise ValueError("Proxy field verification requires its exact archived observations")
+        proxy_share_rows = fill_proxy_share_fields(
+            published["T10"], (json.loads(line) for line in authenticated_file(root, delivery_checksums, proxy_file).splitlines()),
+            proxy_fields["rows"],
+        )
     historical_trademark_profiles(
         supplement.get("historical_trademark_profiles"), approved_scope, published["T01"],
         json.loads((root / "delivery.json").read_bytes())["files"]["accepted.json"]
@@ -2033,6 +2044,26 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         rows = retained_recruitment["rows"]
         source_extensions.append({"label": "雇主招聘原件中的资格与地点", "tab": "T08", "records": len(rows),
                                   "institutions": len({row["ktid"] for row in rows})})
+    if proxy_share_rows:
+        source_extensions.append({"label": "代理声明持股股数与股类", "tab": "T10",
+                                  "records": len(proxy_share_rows),
+                                  "institutions": len({row["kt_id"] for row in proxy_share_rows})})
+    fund_factsheet_fields = supplement.get("fund_factsheet_fields")
+    if fund_factsheet_fields:
+        rows = fund_factsheet_fields["rows"]
+        source_extensions.append({"label": "基金事实表投资目标和成立日", "tab": "T13", "records": len(rows),
+                                  "institutions": len({row["ktid"] for row in rows})})
+    official_profiles = read_supplement(profile_observations, profile_sha256)
+    if official_profiles:
+        rows = official_profiles["rows"]
+        source_extensions.append({"label": "官方机构登记、备案与总部", "tab": "T01",
+                                  "records": len(rows),
+                                  "institutions": len({row["kt_id"] for row in rows})})
+    endowment_disclosures = supplement.get("endowment_disclosure_fields", [])
+    if endowment_disclosures:
+        source_extensions.append({"label": "IRS 捐赠基金报告期末余额与政策", "tab": "T13",
+                                  "records": len(endowment_disclosures),
+                                  "institutions": len({row["ktid"] for row in endowment_disclosures})})
     if source_extensions:
         summary["source_extensions"] = source_extensions
     translations = {}
@@ -2079,6 +2110,14 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         if tab == "T08" and retained_recruitment:
             basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
             fill_retained_recruitment(published[tab], retained_recruitment, digest(basis.encode()))
+        if tab == "T13" and fund_factsheet_fields:
+            basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
+            fill_fund_factsheets(published[tab], fund_factsheet_fields, digest(basis.encode()))
+        if tab == "T01" and official_profiles:
+            basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
+            fill_official_identity_profiles(published[tab], official_profiles, digest(basis.encode()))
+        if tab == "T13" and endowment_disclosures:
+            fill_endowment_disclosures(published[tab], endowment_disclosures)
         files[filename] = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
     funding_details = federal_subgrant_rows(subgrants or {}, approved_scope, transactions=True)
     funding_details.extend(education_transaction(award) for award in awards)
@@ -2166,6 +2205,8 @@ def main():
     parser.add_argument("--named-project-sha256")
     parser.add_argument("--agenda-observations", type=Path)
     parser.add_argument("--agenda-sha256")
+    parser.add_argument("--profile-observations", type=Path)
+    parser.add_argument("--profile-sha256")
     args = parser.parse_args()
     try:
         report = build(args.delivery, args.baseline, args.output, args.preview, args.rsi_progress,
@@ -2176,7 +2217,8 @@ def main():
                        args.sec_annual_observations, args.sec_annual_sha256,
                        args.gleif_observations, args.gleif_sha256,
                        args.named_project_observations, args.named_project_sha256,
-                       args.agenda_observations, args.agenda_sha256)
+                       args.agenda_observations, args.agenda_sha256,
+                       args.profile_observations, args.profile_sha256)
     except (KeyError, ValueError, TypeError, OSError) as exc:
         parser.exit(1, f"Archive release refused: {exc}\n")
     print(json.dumps(report, ensure_ascii=False, sort_keys=True))

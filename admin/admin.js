@@ -853,11 +853,12 @@
     if (def.code === "T13" && T13_DISCLOSURE_FIELDS[key]) return T13_DISCLOSURE_FIELDS[key];
     if (def.code === "T12" && T12_EXHIBIT_FIELDS[key]) return T12_EXHIBIT_FIELDS[key];
     if (def.code === "T08" && T08_PROGRAM_FIELDS[key]) return T08_PROGRAM_FIELDS[key];
-    if (def.code === "T01" && T01_TRADEMARK_FIELDS[key]) return T01_TRADEMARK_FIELDS[key];
+    if (def.code === "T01" && T01_PROFILE_FIELDS[key]) return T01_PROFILE_FIELDS[key];
     if (def.code === "T16" && T16_GOVERNANCE_FIELDS[key]) return T16_GOVERNANCE_FIELDS[key];
     if (def.code === "T17" && T17_AUDIT_FIELDS[key]) return T17_AUDIT_FIELDS[key];
     if (def.code === "T18" && T18_DISCLOSURE_FIELDS[key]) return T18_DISCLOSURE_FIELDS[key];
     if (def.code === "T19" && T19_REPOSITORY_FIELDS[key]) return T19_REPOSITORY_FIELDS[key];
+    if (def.code === "T10" && T10_PROXY_FIELDS[key]) return T10_PROXY_FIELDS[key];
     if (def.code === "T11" && T11_SUBGRANT_FIELDS[key]) return T11_SUBGRANT_FIELDS[key];
     if (COMMON_FIELDS[key]) {
       if (key === "source_url" && def.sourceLabel) {
@@ -917,7 +918,19 @@
     publication_venue: f("publication_venue", "发表载体", "text", { width: 225 })
   };
 
-  var T01_TRADEMARK_FIELDS = {
+  var T01_PROFILE_FIELDS = {
+    registered_legal_name: f("registered_legal_name","登记或备案主体名称","text",{width:230}),
+    legal_formation_jurisdiction: f("legal_formation_jurisdiction","法定设立辖区","text",{width:145}),
+    legal_entity_type: f("legal_entity_type","登记机关列示的类型","text",{width:190}),
+    registry_entity_status: f("registry_entity_status","归档时登记状态","text",{width:195}),
+    sec_cik: f("sec_cik","SEC 备案主体编号","text",{width:160}),
+    sec_business_city: f("sec_business_city","SEC 申报营业城市","text",{width:175}),
+    sec_business_region: f("sec_business_region","SEC 申报营业州","text",{width:160}),
+    sec_business_postal_code: f("sec_business_postal_code","SEC 申报营业地邮编","text",{width:175}),
+    gleif_lei: f("gleif_lei","GLEIF 法人识别码","text",{width:190}),
+    gleif_headquarters_city: f("gleif_headquarters_city","GLEIF 总部城市","text",{width:160}),
+    gleif_headquarters_region: f("gleif_headquarters_region","GLEIF 总部地区","text",{width:155}),
+    gleif_headquarters_country: f("gleif_headquarters_country","GLEIF 总部国家","text",{width:155}),
     trademark_legal_entity: f("trademark_legal_entity","历史文件所列法人","text",{width:225}),
     trademark_legal_form: f("trademark_legal_form","历史文件所列法律形式","text",{width:185}),
     trademark_organization_jurisdiction: f("trademark_organization_jurisdiction","历史文件所列组织辖区","text",{width:185}),
@@ -934,12 +947,22 @@
   };
 
   var T13_DISCLOSURE_FIELDS = {
-    fund_specific_decision: f("fund_specific_decision", "已披露的具体审批", "text", { width: 245 })
+    fund_specific_decision: f("fund_specific_decision", "已披露的具体审批", "text", { width: 245 }),
+    fund_inception_date: f("fund_inception_date", "基金成立日", "date", {width: 140}),
+    endowment_year_end_balance_usd: f("endowment_year_end_balance_usd", "基金期末余额（USD）", "text", {width: 175}),
+    fund_oversight_body: f("fund_oversight_body", "监督和管理人遴选", "text", {width: 225})
   };
 
   var T15_HOST_FIELDS = {
     host_event_period: f("host_event_period", "主办方公布的完整会期", "text", { width: 220 }),
     participant_appearance_date: f("participant_appearance_date", "参会方公布的活动日期", "date", { width: 164 })
+  };
+
+  var T10_PROXY_FIELDS = {
+    reported_share_count: f("reported_share_count", "披露股数", "text", {width: 145}),
+    reported_share_class: f("reported_share_class", "股份类别", "text", {width: 160}),
+    proxy_ownership_table_day: f("proxy_ownership_table_day", "代理声明表格基准日", "date", {width: 175}),
+    proxy_referenced_holding_day: f("proxy_referenced_holding_day", "脚注引用的持股日期", "date", {width: 175})
   };
 
   var T11_SUBGRANT_FIELDS = {
@@ -953,7 +976,7 @@
 
   function supplementalFieldDefinitions(def) {
     return {T14: T14_ANNOUNCEMENT_FIELDS, T11: T11_SUBGRANT_FIELDS, T15: T15_HOST_FIELDS,
-      T13: T13_DISCLOSURE_FIELDS, T12: T12_EXHIBIT_FIELDS, T08: T08_PROGRAM_FIELDS, T01: T01_TRADEMARK_FIELDS,
+      T13: T13_DISCLOSURE_FIELDS, T12: T12_EXHIBIT_FIELDS, T10: T10_PROXY_FIELDS, T08: T08_PROGRAM_FIELDS, T01: T01_PROFILE_FIELDS,
       T16: T16_GOVERNANCE_FIELDS, T17: T17_AUDIT_FIELDS, T18: T18_DISCLOSURE_FIELDS, T19: T19_REPOSITORY_FIELDS}[def.code];
   }
 
@@ -989,6 +1012,9 @@
     }
     var fieldSource = verified && row.field_source_urls && validLink(row.field_source_urls[key]);
     var linkedText = fieldSource && displayValue(fieldValueLabel(value, field));
+    if (linkedText && (key === "reported_share_count" || key === "endowment_year_end_balance_usd") && typeof value === "number") {
+      linkedText = value.toLocaleString("en-US");
+    }
     if (linkedText) {
       var statutory = key === "control_basis" && value === "explicit_control" && row.statutory_control_evidence;
       if (statutory && statutory.kind === "administrative_subordination" && statutory.url === fieldSource) {

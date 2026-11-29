@@ -628,6 +628,166 @@ def apply_named_projects(group, approved, existing, baseline_sha):
     return added
 
 
+def fill_proxy_share_fields(existing, observations, checked):
+    """Expose the number and class already located in an exact proxy table."""
+    indexed = defaultdict(list)
+    for row in existing:
+        indexed[row["kt_id"], row["shareholder_name"], row.get("shareholding_ratio")].append(row)
+    verified = {(r["source_id"], r["holder_name"]): r for r in checked}
+    if len(verified) != len(checked):
+        raise ValueError("Repeated proxy proof for the same source and shareholder")
+    updated = []
+    seen = set()
+    for item in observations:
+        values = item["values"]
+        if (item.get("_target_tab") != "T10" or values.get("relation_type") != "beneficial_ownership"
+                or values.get("role") != "issuer" or type(values.get("reported_shares")) is not int):
+            continue
+        source = item["source_url"]
+        key = (int(item["ktid"]), values["holder_name"], values["shareholding_ratio"])
+        candidates = [row for row in indexed[key] if source in (row.get("source_urls") or [row["source_url"]])]
+        if not candidates:
+            continue
+        number, security = values["reported_shares"], values["securities_class"]
+        proof = verified.pop((item["source_id"], values["holder_name"]), None)
+        if not proof:
+            continue
+        fields = proof["fields"]
+        shares = fields["reported_shares"]
+        if (len(candidates) != 1 or key in seen or number <= 0
+                or security not in {"common stock", "Class A common stock"}
+                or proof["source_sha256"] != item["source_sha256"] or proof["source_url"] != source
+                or int(proof["kt_id"]) != int(item["ktid"]) or proof["shareholding_ratio"] != values["shareholding_ratio"]
+                or shares["value"] != number or fields["securities_class"]["value"] != security
+                or not shares["pointer"] or not fields["securities_class"]["pointer"]
+                or shares["source_literal"].replace(",", "").strip() != str(number)
+                or not re.fullmatch(r"[a-f0-9]{64}", item["source_sha256"])
+                or urlsplit(source).scheme != "https"):
+            raise ValueError("Share count and class require the same exact proxy holding and evidence")
+        row, = candidates
+        seen.add(key)
+        links = row.setdefault("field_source_urls", {})
+        if row.get("reported_share_count", number) != number or row.get("reported_share_class", security).casefold() != security.casefold():
+            raise ValueError("Proxy figures conflict with an exact sourced holding")
+        if "reported_share_count" not in row:
+            row.update(reported_share_count=number, reported_share_class=security)
+            links.update(reported_share_count=source, reported_share_class=source)
+        for target, original in (("proxy_ownership_table_day", "table_ownership_as_of"),
+                                 ("proxy_referenced_holding_day", "referenced_owner_information_as_of")):
+            if day := item.get("source_fields", {}).get(original):
+                if (date.fromisoformat(day).isoformat() != day
+                        or not item["source_field_evidence"][original].get("pointer") or row.get(target)):
+                    raise ValueError("Proxy holding date must preserve its own statement or footnote scope")
+                row[target], links[target] = day, source
+        updated.append(row)
+    if verified:
+        raise ValueError("A verified proxy field has no exact publication match")
+    return updated
+
+
+def fill_official_identity_profiles(existing, group, baseline_sha):
+    """Preserve filing and registry semantics when enriching exact approved profiles."""
+    if group["schema"] != "zgclab.t01-official-profile-first-fills.v1" or group["baseline_sha256"] != baseline_sha:
+        raise ValueError("Official profile replay requires its exact publication baseline")
+    indexed = defaultdict(list)
+    for row in existing:
+        indexed[row["kt_id"]].append(row)
+    registry = {"legal_entity_type", "registered_legal_name", "legal_formation_jurisdiction",
+                "registration_number", "registry_entity_status"}
+    types = {
+        "dc_foreign_corporate_registration": ("maps2.dcgis.dc.gov", registry - {"legal_formation_jurisdiction"}),
+        "dc_domestic_corporate_registration": ("maps2.dcgis.dc.gov", registry),
+        "ny_domestic_corporate_registration": ("data.ny.gov", registry),
+        "sec_registrant_and_filed_business_address": ("data.sec.gov", {
+            "registered_legal_name", "legal_formation_jurisdiction", "sec_cik",
+            "sec_business_city", "sec_business_region", "sec_business_postal_code"}),
+        "gleif_legal_registration_and_headquarters": ("api.gleif.org", {
+            "registered_legal_name", "legal_formation_jurisdiction", "registration_number",
+            "gleif_lei", "gleif_headquarters_city", "gleif_headquarters_region", "gleif_headquarters_country"}),
+    }
+    seen = set()
+    for item in group["rows"]:
+        kid, source = item["kt_id"], item["source_url"]
+        values, refs = item["values"], item["field_evidence"]
+        host, fields = types[item["source_fields"]["profile_authority"]]
+        if (item["tab"] != "T01" or len(indexed[kid]) != 1 or kid in seen
+                or not values or not values.keys() <= fields or values.keys() != refs.keys()
+                or urlsplit(source).hostname != host
+                or any(not isinstance(v, str) or not v.strip() for v in values.values())
+                or ("sec_cik" in values and not re.fullmatch(r"[0-9]{10}", values["sec_cik"]))
+                or ("gleif_lei" in values and not re.fullmatch(r"[A-Z0-9]{20}", values["gleif_lei"]))):
+            raise ValueError("Official profile fields must preserve distinct agency scope and unique institution")
+        row, = indexed[kid]
+        for field, value in values.items():
+            if row.get(field) or evidence_url(refs[field]) != source:
+                raise ValueError("Profile fields must first-fill from the exact official registry or filing")
+            row[field] = value
+            row.setdefault("field_source_urls", {})[field] = source
+        seen.add(kid)
+
+
+def fill_fund_factsheets(existing, group, baseline_sha):
+    """Fill objectives and inception dates for each exact named fund."""
+    if group["baseline_sha256"] != baseline_sha:
+        raise ValueError("Fund factsheets require their exact publication baseline")
+    indexed = defaultdict(list)
+    for row in existing:
+        indexed[row["kt_id"], row["fund_name"], row.get("source_url")].append(row)
+    used = set()
+    for item in group["rows"]:
+        source = item["target_source_url"]
+        key = int(item["ktid"]), item["target_fund_name"], source
+        values, evidence = item["patch"], item["field_evidence"]
+        fields = {"investment_preference", "fund_inception_date"}
+        if (item["tab"] != "T13" or len(indexed[key]) != 1 or key in used
+                or not fields <= values.keys() <= fields | {"fund_inception_context"}
+                or values.keys() != evidence.keys()
+                or any(not isinstance(v, str) or not v.strip() for v in values.values())
+                or date.fromisoformat(values["fund_inception_date"]).isoformat() != values["fund_inception_date"]):
+            raise ValueError("Fund factsheets require a distinct fund and explicit inception date")
+        row, = indexed[key]
+        for field, value in values.items():
+            refs = evidence[field]
+            if not isinstance(refs, list):
+                refs = [refs]
+            if row.get(field) or not refs or any(evidence_url(ref) != source for ref in refs):
+                raise ValueError("Fund objective or date must be empty and cite the exact factsheet")
+            row[field] = value
+            row.setdefault("field_source_urls", {})[field] = source
+        used.add(key)
+
+
+def fill_endowment_disclosures(existing, disclosures):
+    """Keep audited fiscal closing balances separate from payments and spending."""
+    index = defaultdict(list)
+    for row in existing:
+        index[row["kt_id"], row["fund_name"], row.get("source_url")].append(row)
+    seen = set()
+    supplemental = {"endowment_year_end_balance_usd", "investment_preference", "fund_oversight_body"}
+    for item in disclosures:
+        source = item["target_source_url"]
+        key = int(item["ktid"]), item["target_fund_name"], source
+        fields, evidence = item["patch"], item["field_evidence"]
+        amount = fields["endowment_year_end_balance_usd"]
+        if (item["tab"] != "T13" or key in seen or len(index[key]) != 1
+                or not fields.keys() <= supplemental or fields.keys() != evidence.keys()
+                or urlsplit(source).hostname != "apps.irs.gov"
+                or type(amount) is not int or amount < 0
+                or evidence["endowment_year_end_balance_usd"][0]["quote"] != str(amount)):
+            raise ValueError("Endowment fields need a specific fund and exact year-end balance")
+        row, = index[key]
+        end = row["endowment_reporting_period_end"]
+        if date.fromisoformat(end).isoformat() != end:
+            raise ValueError("The existing endowment has no fiscal period end")
+        for field, value in fields.items():
+            refs = evidence[field]
+            if row.get(field) or not refs or any(evidence_url(ref) != source for ref in refs):
+                raise ValueError("Endowment fields must first-fill from the exact official fiscal report")
+            row[field] = value
+            row.setdefault("field_source_urls", {})[field] = source
+        seen.add(key)
+
+
 def filed_institutional_holdings(group, approved, existing):
     """Use an exact historic share class, report date and institutional filer."""
     if group is None:
@@ -672,7 +832,8 @@ def filed_institutional_holdings(group, approved, existing):
                                "field_source_urls": {**before.get("field_source_urls", {}), "shareholding": url,
                                                      "shareholding_ratio": before["source_url"]}}):
             raise ValueError("Share quantity must fill a single exact row and keep its disclosed ratio")
-        matches[0].update(after)
+        matches[0].update(after, reported_share_count=quantity, reported_share_class=item["schedule13g_evidence"]["security_class"])
+        matches[0]["field_source_urls"] = {**after["field_source_urls"], "reported_share_count": url, "reported_share_class": url}
         changed.add(key)
     for item in group["append_historical"]:
         key, quantity, ratio, url = sourced(item)
@@ -687,7 +848,8 @@ def filed_institutional_holdings(group, approved, existing):
                                                      "source_url", "source_urls", "field_source_urls"}):
             raise ValueError("Historical share filing would change a prior holding or confuse reporting dates")
         seen.add(key)
-        yield projected
+        yield {**projected, "reported_share_count": quantity, "reported_share_class": item["schedule13g_evidence"]["security_class"],
+               "field_source_urls": {**projected["field_source_urls"], "reported_share_count": url, "reported_share_class": url}}
 
 
 def recruitment_programs(group, approved, existing):
