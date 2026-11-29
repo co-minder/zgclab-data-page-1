@@ -109,13 +109,14 @@
         f("dept_name", "部门名称", "text", { required: true, width: 180 }),
         f("dept_name_en", "部门英文名", "text", { width: 180 }),
         f("dept_manager", "部门负责人", "text", { width: 140 }),
-        f("dept_function", "部门职能", "textarea", { width: 300, rows: 3 }),
+        f("dept_function_zh", "部门职能（中文）", "textarea", { width: 300, rows: 3 }),
+        f("dept_function", "部门职能（来源内容）", "textarea", { width: 300, rows: 3 }),
         f("tag", "标签", "tags", { width: 200 }),
         f("parent_unit_name", "直属上级（组织图）", "text", { width: 190 }),
         f("chart_as_of", "图载时点", "date", { width: 116 }),
         f("chart_period_label", "图载期间", "text", { width: 116 })
       ],
-      columns: ["dept_name", "dept_name_en", "parent_unit_name", "dept_manager", "dept_function", "chart_as_of",
+      columns: ["dept_name", "dept_name_en", "parent_unit_name", "dept_manager", "dept_function_zh", "dept_function", "chart_as_of",
         "chart_period_label", "tag", "source_url"]
     },
     {

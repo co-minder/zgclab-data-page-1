@@ -1671,6 +1671,27 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         summary["rsi_progress"]["funding_automation"] = verified_funding_automation(
             funding_proof, funding_proof_sha256, approved_scope,
         )
+    supplement = read_supplement(customer_tables, customer_tables_sha256) or {}
+    translations = {}
+    for item in supplement.get("department_translations", {}).get("cases", []):
+        if item["verdict"] != "supported" or item["eligibility"] != "english_display_candidate":
+            continue
+        key = item["ktid"], item["unit"], item["accepted_value"]
+        if item["tab"] != "T06" or item["business_field"] != "dept_function" or key in translations:
+            raise ValueError("Invalid or duplicate department translation")
+        translations[key] = item
+    for row in published["T06"]:
+        item = translations.pop((row["kt_id"], row.get("dept_name"), row.get("dept_function")), None)
+        if item is None:
+            continue
+        rendered = display_value(item["candidate_zh"])
+        link = public_url(item["source_url"])
+        if not isinstance(rendered, str) or not rendered or not link:
+            raise ValueError("Department translation does not have text and a public original")
+        row["dept_function_zh"] = rendered
+        row.setdefault("field_source_urls", {})["dept_function_zh"] = [link]
+    if translations:
+        raise ValueError("An original department mandate changed since translation")
     files = {}
     visible_tabs = Counter()
     for tab, name in FILES.items():
@@ -1684,7 +1705,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         files[filename] = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
     extra = extension_tables(root, json.loads((root / "delivery.json").read_bytes())["files"],
                              approved_scope, authenticated_file, public_url,
-                             read_supplement(customer_tables, customer_tables_sha256))
+                             supplement)
     for tab, name in EXTRA_FILES.items():
         rows = extra[tab]
         shown = Counter(row["kt_id"] for row in rows)

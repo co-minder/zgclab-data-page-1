@@ -70,13 +70,22 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental):
                 program=d.get("disclosed_purpose"), counterparty=d["funding_agency"],
                 amount=d["disclosed_amount"], period=d["reporting_year"])
 
+    for row in (supplemental or {}).get("research", {}).get("rows", []):
+        values = dict(row["values"])
+        url = values.pop("source_url")
+        if (row["tab"] != "T19" or set(values) != {"title", "output_type", "published_date", "authors", "summary"}
+                or set(row["field_evidence"]) != set(row["values"])
+                or RESTRICTED.search(values["title"])):
+            raise ValueError("Research output does not match its supported source mapping")
+        add("T19", row["kt_id"], url, (url.rstrip("/"),), **values)
+
     path = "source-tables/project_and_publication.csv"
     ledger = csv.DictReader(io.StringIO(read_signed(root, sums, path).decode("utf-8-sig")))
     for d in ledger:
         kind = PUBLIC_RESEARCH_KIND.get(d["kind"])
         if (int(d["ktid"]) in CIVILIAN_ORGS and kind and d["evidence_policy"] == "evidence"
                 and CIVILIAN_RESEARCH.search(d["title"]) and not RESTRICTED.search(d["title"])):
-            add("T19", int(d["ktid"]), d["url"], (d["url"],), title=d["title"],
+            add("T19", int(d["ktid"]), d["url"], (d["url"].rstrip("/"),), title=d["title"],
                 output_type=kind, published_date=d.get("published_at"))
 
     if supplemental:
