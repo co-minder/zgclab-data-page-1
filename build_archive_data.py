@@ -246,10 +246,12 @@ def publication_row(row):
     if tab == "T15":
         event_proofs = {}
         allowed = {
-            "location": {"official_event_page_venue_or_online_format", "actual_virtual_audience_from_organizer_recap"},
+            "location": {"official_event_page_venue_or_online_format", "actual_virtual_audience_from_organizer_recap",
+                         "published_own_event_schedule_venue", "approved_participant_calendar_location",
+                         "issuer_announced_virtual_webcast_for_exact_held_meeting"},
             "start_date": {"official_calendar_scheduled_local_start_day", "meeting_held_day_from_filed_item_5_07",
                            "actual_opening_day", "held_previous_local_day_relative_to_publisher_dateline",
-                           "retrospectively_reported_first_conference_day"},
+                           "retrospectively_reported_first_conference_day", "published_own_event_schedule_day"},
             "end_date": {"actual_proceeding_close_day", "official_calendar_scheduled_local_end_day",
                          "retrospectively_reported_last_conference_day"},
             "organizers": {"corporate_issuer_named_in_its_held_stockholders_meeting", "hearing_subcommittee_of_the_house",
