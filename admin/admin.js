@@ -848,6 +848,7 @@
       if (def.fields[i].key === key) return def.fields[i];
     }
     if (def.code === "T14" && T14_ANNOUNCEMENT_FIELDS[key]) return T14_ANNOUNCEMENT_FIELDS[key];
+    if (def.code === "T11" && T11_SUBGRANT_FIELDS[key]) return T11_SUBGRANT_FIELDS[key];
     if (COMMON_FIELDS[key]) {
       if (key === "source_url" && def.sourceLabel) {
         return Object.assign({}, COMMON_FIELDS[key], { label: def.sourceLabel });
@@ -867,11 +868,19 @@
     project_announced_day: f("project_announced_day", "公告日期", "date", { width: 112 })
   };
 
+  var T11_SUBGRANT_FIELDS = {
+    prime_award_id: f("prime_award_id", "联邦主资助编号", "text", { width: 145 }),
+    prime_awarding_agency: f("prime_awarding_agency", "联邦授予机构", "text", { width: 195 })
+  };
+
   function detailColumns(def, verified, rows) {
     var columns = verified && def.columns.indexOf("source_url") < 0
       ? def.columns.concat(["source_url"]) : def.columns;
-    if (!verified || def.code !== "T14" || !rows || !rows.length) return columns;
-    var labels = Object.keys(T14_ANNOUNCEMENT_FIELDS).filter(function (key) {
+    if (!verified || !rows || !rows.length) return columns;
+    var extra = def.code === "T14" ? T14_ANNOUNCEMENT_FIELDS :
+      def.code === "T11" ? T11_SUBGRANT_FIELDS : null;
+    if (!extra) return columns;
+    var labels = Object.keys(extra).filter(function (key) {
       return rows.some(function (row) { return row[key] && row.field_source_urls && validLink(row.field_source_urls[key]); });
     });
     return labels.length ? columns.slice(0, 2).concat(labels, columns.slice(2)) : columns;

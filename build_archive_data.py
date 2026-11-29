@@ -1075,7 +1075,64 @@ def original_field_updates(root, sums, scope, delivery, updates):
     return existing, additions
 
 
-def read_delivery(root, preview, updates=()):
+def federal_subgrant_rows(group, approved_scope):
+    """Map first-tier reports without interpreting reported amounts as payments."""
+    from datetime import date
+
+    projected = {}
+    fields = {
+        "recipient_legal_name", "recipient_uei", "pass_through_organization",
+        "prime_awarding_agency", "subaward_action_day", "subaward_reported_amount_usd",
+        "award_basis", "prime_award_id",
+    }
+    counts = Counter()
+    for record in group.get("rows", ()):
+        kid, data = record["ktid"], record["values"]
+        evidence = record["field_evidence"]
+        source = public_url(record["prime_public_url"])
+        group_key = record["opaque_subaward_key"]
+        report_key = record["source_report_key"]
+        reports = record["reports_for_same_subaward"]
+        group_id = (kid, group_key)
+        if (type(kid) is not int or kid not in approved_scope or set(data) != fields
+                or set(evidence) != fields
+                or record["source_url"] != "https://api.usaspending.gov/api/v2/search/spending_by_award/"
+                or record["observation_kind"] != "treasury_reported_first_tier_sub_grant"
+                or not re.fullmatch(r"https://www\.usaspending\.gov/award/ASST_[A-Z]+_[A-Za-z0-9_.-]+_\d{3,4}", source or "")
+                or any(not re.fullmatch(r"[0-9a-f]{64}", record[key])
+                       for key in ("source_sha256", "source_report_key", "source_report_fingerprint", "opaque_subaward_key"))
+                or type(reports) is not int or reports < 1 or report_key in projected):
+            raise ValueError("Federal subgrant report identity or archived source is invalid")
+        if (not all(isinstance(item.get("literal"), str) and item["literal"]
+                    and re.fullmatch(r"/results/\d+/[^/]+", item.get("locator", ""))
+                    for item in evidence.values()) or
+                len({item["locator"].split("/")[2] for item in evidence.values()}) != 1):
+            raise ValueError("Federal subgrant fields must bind one reported row")
+        day, amount = data["subaward_action_day"], data["subaward_reported_amount_usd"]
+        funder = display_value(data["pass_through_organization"])
+        agency = display_value(data["prime_awarding_agency"])
+        award = display_value(data["prime_award_id"])
+        if (not funder or not agency or not award or date.fromisoformat(day).isoformat() != day
+                or not re.fullmatch(r"(?:0|[1-9]\d*)\.\d{2}", amount)
+                or amount == "0.00" or data["award_basis"] != "source_reported_first_tier_sub_grant_snapshot"):
+            raise ValueError("Federal subgrant requires a reported amount, date and parties")
+        counts[group_id] += 1
+        fields_with_links = ("funder_name", "funder_amount", "funding_time",
+                             "prime_award_id", "prime_awarding_agency")
+        projected[report_key] = (group_id, reports, {
+            "kt_id": kid, "funder_name": funder, "institution_nature": "联邦转拨资助披露",
+            "funding_time": day, "funder_amount": f"USD {amount}",
+            "prime_award_id": award, "prime_awarding_agency": agency,
+            "other_summary": (f"同一转拨编号有 {reports} 条不同申报，金额分别列示。" if reports > 1 else ""),
+            "source_url": source, "source_urls": [source],
+            "field_source_urls": dict.fromkeys(fields_with_links, source),
+        })
+    if any(counts[group_id] != total for group_id, total, _ in projected.values()):
+        raise ValueError("Federal subgrant report group counts are inconsistent")
+    return [row for _, _, row in projected.values()]
+
+
+def read_delivery(root, preview, updates=(), subgrants=None):
     manifest = json.loads((root / "delivery.json").read_bytes())
     sums = manifest["files"]
     delivery = json.loads(authenticated_file(root, sums, "accepted.json"))
@@ -1153,6 +1210,7 @@ def read_delivery(root, preview, updates=()):
             raise ValueError("Coverage and accepted rows do not agree")
     if overlay:
         raise ValueError("An original field update has no published record")
+    new_funders.extend(federal_subgrant_rows(subgrants or {}, approved_scope))
     for row in new_funders:
         cell = cells[f"{row['kt_id']}/T11"]
         if not cell["rows"]:
@@ -1746,7 +1804,9 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             or any((p / ".git").exists() for p in [output, *output.parents])):
         raise ValueError("Use a private output directory outside the Git worktree and delivery")
     supplement = read_supplement(customer_tables, customer_tables_sha256) or {}
-    approved_scope, cells, published, sources = read_delivery(root, preview, supplement.get("original_field_updates", ()))
+    approved_scope, cells, published, sources = read_delivery(
+        root, preview, supplement.get("original_field_updates", ()), supplement.get("federal_subgrants")
+    )
     index = (baseline / "index.js").read_text(encoding="utf-8")
     entries = [int(m.group(1)) for line in index.splitlines() if (m := ENTRY.match(line))]
     if len(entries) != len(APPROVED_IDS) or set(entries) != APPROVED_IDS:
@@ -1776,6 +1836,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("crossref", "Crossref DOI 登记", "T19", "rows"),
         ("scholarly_rss", "学术成果库订阅与作品原件", "T19", "rows"),
         ("warn", "加州雇主变动公告", "T17", "rows"),
+        ("federal_subgrants", "联邦转拨资助披露", "T11", "rows"),
     ):
         group = supplement.get(name)
         if group is None:
