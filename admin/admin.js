@@ -1523,6 +1523,19 @@
       "从核验过的官网入口独立运行，使用零条历史资料。栏目分母只统计完成验证的机构。");
   }
 
+  function rsiAuthorityCatalogTrial(trial) {
+    if (!trial || !Array.isArray(trial.institutions)) return "";
+    var rows = trial.institutions.map(function (item) {
+      return rsiRow(rsiInstitution(String(item.ktid)), [
+        rsiNumber(item.direct_originals), rsiNumber(item.reviewed_candidates),
+        rsiNumber(item.projected_rows), rsiNumber(item.before_t02) + " → " + rsiNumber(item.after_t02)
+      ]);
+    });
+    return rsiSection("rsi-authority-catalog", "官方裁决目录复跑",
+      rsiTable("纽约州税务上诉审裁庭目录", ["机构", "取得原件", "复核候选", "入表记录", "T02 复跑前后"], rows),
+      "同一核准官网和零历史基线。目录条目仅用于发现，入表依据为裁决原件和两次独立复核。");
+  }
+
   function renderRsiView() {
     updateShellCrumb();
     var snapshot = window.ZGCLAB_RSI_VERIFIED || archiveVerification();
@@ -1576,6 +1589,7 @@
       "覆盖按机构 × 栏目计。重点字段齐要求该栏每条记录的重点字段均有值。" +
       (showGaps ? " 共 " + rsiNumber(total.gaps) + " 个机构 × 栏目 × 字段待补。" : ""));
     html += rsiColdStartQa(progress.cold_start_qa);
+    html += rsiAuthorityCatalogTrial(progress.authority_catalog_trial);
     html += rsiSourceFieldLineage(snapshot.source_field_lineage);
     html += rsiLatestRound(rounds[rounds.length - 1], labels);
     html += rsiRoundHistory(rounds, ids.length * TABS.length);

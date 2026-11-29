@@ -1339,6 +1339,26 @@ def verify_cold_start_intake(value, no_row_cells):
         raise ValueError("Cold-start intake diagnosis does not match the no-record columns")
 
 
+def verify_authority_catalog_trial(value, approved_scope):
+    fields = {"ktid", "direct_originals", "reviewed_candidates", "projected_rows",
+              "before_t02", "after_t02"}
+    measurement = fields - {"ktid"}
+    if (not isinstance(value, dict) or set(value) != {"proof_sha256", "institutions"}
+            or not isinstance(value["proof_sha256"], str)
+            or not re.fullmatch(r"[a-f0-9]{64}", value["proof_sha256"])
+            or not isinstance(value["institutions"], list) or not value["institutions"]):
+        raise ValueError("Invalid authority catalog trial")
+    seen = set()
+    for case in value["institutions"]:
+        if (not isinstance(case, dict) or set(case) != fields
+                or type(case["ktid"]) is not int or case["ktid"] not in approved_scope or case["ktid"] in seen
+                or any(type(case[field]) is not int or case[field] < 0 for field in measurement)
+                or not case["projected_rows"] <= case["reviewed_candidates"] <= case["direct_originals"]
+                or case["projected_rows"] > case["after_t02"]):
+            raise ValueError("Authority catalog trial differs from its approved institutions or evidence totals")
+        seen.add(case["ktid"])
+
+
 def verified_rsi_progress(path, root, approved_scope, cells, sources):
     progress = json.loads(path.read_bytes())
     delivery_bytes = (root / "delivery.json").read_bytes()
@@ -1380,6 +1400,8 @@ def verified_rsi_progress(path, root, approved_scope, cells, sources):
         raise ValueError("RSI progress has an invalid job evidence summary")
     if "cold_start_qa" in progress:
         verify_cold_start_qa(progress["cold_start_qa"], approved_scope)
+    if "authority_catalog_trial" in progress:
+        verify_authority_catalog_trial(progress["authority_catalog_trial"], approved_scope)
     return progress
 
 
@@ -1422,8 +1444,10 @@ def build(root, baseline, output, preview=False, rsi_progress=None):
             line = re.sub(r"(?<=coverage: )\d+", str(visible_tabs[int(m.group(1))]), line, count=1)
         index_lines.append(line)
     index_body = "\n".join(index_lines) + "\n"
-    files["index.js"] = index_body + SUMMARY + literal(summary) + ";\n"
     files["rsi.js"] = rsi_index(index_body, summary)
+    if "rsi_progress" in summary:
+        summary["rsi_progress"].pop("authority_catalog_trial", None)
+    files["index.js"] = index_body + SUMMARY + literal(summary) + ";\n"
 
     output.mkdir(parents=True, exist_ok=True, mode=0o700)
     if output.stat().st_mode & 0o077:
