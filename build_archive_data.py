@@ -1603,6 +1603,15 @@ def verified_rsi_progress(path, root, approved_scope, cells, sources):
     if (not isinstance(job_routing, dict) or set(job_routing) - job_statuses
             or any(type(value) is not int or value < 0 for value in job_routing.values())):
         raise ValueError("RSI progress has an invalid job evidence summary")
+    if "eu_merger_onboarding" in progress:
+        proof = progress["eu_merger_onboarding"]
+        if (not isinstance(proof, dict)
+                or set(proof) != {"ktid", "delivery_tables", "status", "identity_basis", "candidates", "discovery_sha256"}
+                or proof["ktid"] not in approved_scope or type(proof["delivery_tables"]) is not int
+                or proof["delivery_tables"] != 15 or type(proof["candidates"]) is not int or proof["candidates"] != 0
+                or proof["status"] != "no_qualifying_candidate" or proof["identity_basis"] != "issuer_website_proxy"
+                or not re.fullmatch(r"[0-9a-f]{64}", proof["discovery_sha256"])):
+            raise ValueError("Invalid EU merger onboarding proof")
     if "onboarding_automation" in progress:
         verify_onboarding_automation(progress["onboarding_automation"], approved_scope)
     if "cold_start_qa" in progress:
@@ -1667,7 +1676,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
     index_body = "\n".join(index_lines) + "\n"
     files["rsi.js"] = rsi_index(index_body, summary)
     if "rsi_progress" in summary:
-        for report in ("authority_catalog_trial", "epa_docket_trial", "regulatory_automation", "independent_directory_trial", "newsroom_trial", "onboarding_automation", "funding_automation"):
+        for report in ("authority_catalog_trial", "epa_docket_trial", "regulatory_automation", "independent_directory_trial", "newsroom_trial", "onboarding_automation", "eu_merger_onboarding", "funding_automation"):
             summary["rsi_progress"].pop(report, None)
     files["index.js"] = index_body + SUMMARY + literal(summary) + ";\n"
 
