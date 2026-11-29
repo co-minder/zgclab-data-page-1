@@ -1866,7 +1866,8 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
           customer_tables=None, customer_tables_sha256=None, federal_subgrant_observations=None,
           federal_subgrant_sha256=None, ies_award_observations=None, ies_award_sha256=None,
           prime_award_observations=None, prime_award_sha256=None,
-          sec_annual_observations=None, sec_annual_sha256=None):
+          sec_annual_observations=None, sec_annual_sha256=None,
+          gleif_observations=None, gleif_sha256=None):
     from archive_customer_tables import FILES as EXTRA_FILES, extension_tables, read_supplement
     root, baseline, output = [p.resolve() for p in (root, baseline, output)]
     if (output in (root, baseline) or output.is_relative_to(root) or output.is_relative_to(HERE)
@@ -1886,7 +1887,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
     )
     from archive_public_source_additions import (
         append_public, cordis_partnerships, education_awards, education_partnerships, education_transaction,
-        filed_institutional_holdings, fill_prime_assistance_names, fill_roster_affiliations,
+        filed_institutional_holdings, fill_gleif_relationships, fill_prime_assistance_names, fill_roster_affiliations,
         historical_trademark_profiles, issuer_subsidiaries, managed_funds, merge_education_replay,
         prime_award_transactions, recruitment_programs
     )
@@ -2002,6 +2003,11 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         source_extensions.append({"label": "联邦资助目录项目名称", "tab": "T11",
                                   "records": len(assistance_names),
                                   "institutions": len({row["kt_id"] for row in assistance_names})})
+    gleif = read_supplement(gleif_observations, gleif_sha256)
+    if gleif:
+        source_extensions.append({"label": "GLEIF 法定注册与会计合并关系", "tab": "T12",
+                                  "records": len(gleif["rows"]),
+                                  "institutions": len({row["kt_id"] for row in gleif["rows"]})})
     if source_extensions:
         summary["source_extensions"] = source_extensions
     translations = {}
@@ -2039,6 +2045,9 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             summary["institutions"].setdefault(kid, {})[tab] = panel(cell, shown[kid])
             visible_tabs[kid] += int(shown[kid] > 0)
         shared = [row for row in rows if row["kt_id"] not in approved_scope]
+        if tab == "T12" and gleif:
+            basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
+            fill_gleif_relationships(published[tab], gleif, digest(basis.encode()))
         files[filename] = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
     funding_details = federal_subgrant_rows(subgrants or {}, approved_scope, transactions=True)
     funding_details.extend(education_transaction(award) for award in awards)
@@ -2120,6 +2129,8 @@ def main():
     parser.add_argument("--prime-award-sha256")
     parser.add_argument("--sec-annual-observations", type=Path)
     parser.add_argument("--sec-annual-sha256")
+    parser.add_argument("--gleif-observations", type=Path)
+    parser.add_argument("--gleif-sha256")
     args = parser.parse_args()
     try:
         report = build(args.delivery, args.baseline, args.output, args.preview, args.rsi_progress,
@@ -2127,7 +2138,8 @@ def main():
                        args.federal_subgrant_observations, args.federal_subgrant_sha256,
                        args.ies_award_observations, args.ies_award_sha256,
                        args.prime_award_observations, args.prime_award_sha256,
-                       args.sec_annual_observations, args.sec_annual_sha256)
+                       args.sec_annual_observations, args.sec_annual_sha256,
+                       args.gleif_observations, args.gleif_sha256)
     except (KeyError, ValueError, TypeError, OSError) as exc:
         parser.exit(1, f"Archive release refused: {exc}\n")
     print(json.dumps(report, ensure_ascii=False, sort_keys=True))

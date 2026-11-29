@@ -277,6 +277,60 @@ def issuer_subsidiaries(group, approved, existing):
         yield dict(kt_id=kid, **values, source_urls=[values["source_url"]], field_source_urls=links)
 
 
+def fill_gleif_relationships(rows, group, baseline_sha):
+    """Apply exact first fills with separate legal registration and consolidation sources."""
+    if (group["schema"] != "zgclab.t12-gleif-existing-fills.v1"
+            or group["baseline_sha256"] != baseline_sha):
+        raise ValueError("GLEIF fields require their exact T12 publication baseline")
+    index = defaultdict(list)
+    for row in rows:
+        index[row["kt_id"], row["entity_name"]].append(row)
+    updated = set()
+    types = {"direct_consolidation": "IS_DIRECTLY_CONSOLIDATED_BY",
+             "ultimate_consolidation": "IS_ULTIMATELY_CONSOLIDATED_BY"}
+    for item in group["rows"]:
+        key = item["kt_id"], item["existing_entity_name"]
+        values, refs = item["values"], item["field_evidence"]
+        metadata = item["source_fields"]
+        lei, parent = metadata["gleif_lei"], metadata["parent_lei"]
+        if (item["tab"] != "T12" or key in updated or len(index[key]) != 1
+                or not all(re.fullmatch(r"[0-9A-Z]{20}", code) for code in (lei, parent))
+                or metadata["legal_entity_registration_status"] != "ISSUED"
+                or metadata["relationship_registration_status"] != "PUBLISHED"
+                or values.keys() != refs.keys() or "incorporation_jurisdiction" not in values
+                or values.keys() - {"incorporation_jurisdiction", "control_basis"}):
+            raise ValueError("GLEIF source needs a unique existing registrant and published relationship")
+        row, = index[key]
+        links = {}
+        for field, value in values.items():
+            ref = refs[field]
+            url = evidence_url(ref)
+            path = urlsplit(url)
+            identity = ref["identity_evidence"]
+            if (row.get(field) or path.hostname != "api.gleif.org"
+                    or not path.path.startswith(f"/api/v1/lei-records/{parent}/")
+                    or any(urlsplit(evidence_url(r)).hostname != "api.gleif.org" for r in identity)
+                    or not {lei, parent} <= {r["quote"] for r in identity}):
+                raise ValueError("Existing GLEIF field must be empty and identify both LEIs")
+            if field == "incorporation_jurisdiction":
+                if (not re.fullmatch(r"[A-Z]{2}(?:-[A-Z0-9]{1,4})?", value)
+                        or ref["quote"] != value or not ref["pointer"].endswith("/attributes/entity/jurisdiction")
+                        or not path.path.endswith(("/direct-children", "/ultimate-children"))):
+                    raise ValueError("GLEIF jurisdiction must use the legal registration field")
+            else:
+                statuses = ref["status_evidence"]
+                expected_path = "/direct-child-relationships" if value == "direct_consolidation" else "/ultimate-child-relationships"
+                if (ref["quote"] != types[value] or not path.path.endswith(expected_path)
+                        or not ref["pointer"].endswith("/attributes/relationship/type")
+                        or {r["quote"] for r in statuses} != {"ACTIVE", "PUBLISHED"}
+                        or any(evidence_url(r) != url for r in statuses)):
+                    raise ValueError("GLEIF accounting consolidation needs an active published relationship")
+            links[field] = url
+        updated.add(key)
+        row.update(values)
+        row.setdefault("field_source_urls", {}).update(links)
+
+
 def unit_directory_updates(delivery, group, baseline_sha):
     if group is None:
         return {}

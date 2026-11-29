@@ -929,7 +929,7 @@
   };
 
   var T12_EXHIBIT_FIELDS = {
-    incorporation_jurisdiction: f("incorporation_jurisdiction", "申报列示的注册辖区", "text", { width: 180 }),
+    incorporation_jurisdiction: f("incorporation_jurisdiction", "法定注册辖区", "text", { width: 180 }),
     subsidiary_disclosure_as_of: f("subsidiary_disclosure_as_of", "子公司附表基准日", "date", { width: 140 })
   };
 
