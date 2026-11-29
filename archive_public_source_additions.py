@@ -500,6 +500,73 @@ def cordis_partnerships(group, approved, existing, baseline_sha):
         yield record
 
 
+def fill_retained_recruitment(existing, group, baseline_sha):
+    """Fill the exact retained posting variant, preserving employer date and qualification language."""
+    if group["baseline_sha256"] != baseline_sha:
+        raise ValueError("Retained recruitment fields require their exact published baseline")
+    indexed = defaultdict(list)
+    for row in existing:
+        key = (row["kt_id"], row.get("job_position"), row.get("source_url"),
+               row.get("publish_date") or None, row.get("location") or None)
+        indexed[key].append(row)
+    used = set()
+    for item in group["rows"]:
+        variant = item["target_variant"]
+        source = item["target_source_url"]
+        key = (int(item["ktid"]), item["target_job_position"], source, variant["publish_date"], variant["location"])
+        values, evidence = item["patch"], item["field_evidence"]
+        if (item["tab"] != "T08" or key in used or len(indexed[key]) != 1
+                or not values or values.keys() != evidence.keys()
+                or not values.keys() <= {"job_requirement", "location"}):
+            raise ValueError("Recruitment fields need a unique posting variant and specific missing fields")
+        row, = indexed[key]
+        for field, value in values.items():
+            refs = evidence[field]
+            if (row.get(field) or not isinstance(value, str) or not value.strip()
+                    or not refs or any(evidence_url(ref) != source for ref in refs)):
+                raise ValueError("Recruitment field must be blank and match the original posting")
+            row[field] = value
+            row.setdefault("field_source_urls", {})[field] = source
+        used.add(key)
+
+
+def fill_event_agendas(existing, group, baseline_sha):
+    """Apply officially scheduled appearances only to their exact original event record."""
+    if group["schema"] != "zgclab.t15-official-agenda-fields.v1" or group["baseline_sha256"] != baseline_sha:
+        raise ValueError("Agenda replay requires its exact event baseline")
+    indexed = defaultdict(list)
+    for row in existing:
+        indexed[row["kt_id"], row.get("conference_name"), row.get("start_date"), row["source_url"]].append(row)
+    used = set()
+    labels = {"participants": "official_published_agenda_listed", "organizers": "explicit_public_organizer_clause"}
+    for item in group["rows"]:
+        source = item["source_url"]
+        key = item["kt_id"], item["existing_conference_name"], item["existing_start_date"], source
+        values, refs, bases = (item[name] for name in ("values", "field_evidence", "source_fields"))
+        if (item["tab"] != "T15" or key in used or len(indexed[key]) != 1
+                or not re.fullmatch(r"https://www[.]brookings[.]edu/events/[a-z0-9-]+/", source)
+                or not values.keys() <= labels.keys() or "participants" not in values or values.keys() != refs.keys()
+                or any(evidence_url(ref) != source for ref in item["event_identity_evidence"].values())):
+            raise ValueError("Agenda fields must match a distinct official event and its title and date")
+        row, = indexed[key]
+        for field, value in values.items():
+            if (row.get(field) or not isinstance(value, list) or not value or any(not n.strip() for n in value)
+                    or len(set(value)) != len(value) or bases[field + "_basis"] != labels[field]):
+                raise ValueError("An agenda may only first-fill an explicit party or scheduled appearance")
+            witnesses = refs[field]
+            if field == "participants":
+                if (not isinstance(witnesses, list) or [r["quote"] for r in witnesses] != value
+                        or any(evidence_url(r["agenda_session"]) != source for r in witnesses)):
+                    raise ValueError("Each scheduled participant must be named in a specific original session")
+            else:
+                witnesses = [witnesses]
+            if any(evidence_url(ref) != source for ref in witnesses):
+                raise ValueError("Agenda field is missing its exact official source")
+            row[field] = value
+            row.setdefault("event_field_evidence", {})[field] = {"kind": labels[field], "url": source}
+        used.add(key)
+
+
 def apply_named_projects(group, approved, existing, baseline_sha):
     """Add scoped project partners and fill names or award periods in existing partnerships."""
     if not group:

@@ -1868,7 +1868,8 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
           prime_award_observations=None, prime_award_sha256=None,
           sec_annual_observations=None, sec_annual_sha256=None,
           gleif_observations=None, gleif_sha256=None,
-          named_project_observations=None, named_project_sha256=None):
+          named_project_observations=None, named_project_sha256=None,
+          agenda_observations=None, agenda_sha256=None):
     from archive_customer_tables import FILES as EXTRA_FILES, extension_tables, read_supplement
     root, baseline, output = [p.resolve() for p in (root, baseline, output)]
     if (output in (root, baseline) or output.is_relative_to(root) or output.is_relative_to(HERE)
@@ -1888,7 +1889,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
     )
     from archive_public_source_additions import (
         append_public, apply_named_projects, cordis_partnerships, education_awards, education_partnerships, education_transaction,
-        filed_institutional_holdings, fill_gleif_relationships, fill_prime_assistance_names, fill_roster_affiliations,
+        filed_institutional_holdings, fill_event_agendas, fill_gleif_relationships, fill_prime_assistance_names, fill_retained_recruitment, fill_roster_affiliations,
         historical_trademark_profiles, issuer_subsidiaries, managed_funds, merge_education_replay,
         prime_award_transactions, recruitment_programs
     )
@@ -2022,6 +2023,16 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             rows = named_projects[key]
             source_extensions.append({"label": label, "tab": "T14", "records": len(rows),
                                       "institutions": len({row["kt_id"] for row in rows})})
+    agenda = read_supplement(agenda_observations, agenda_sha256)
+    if agenda:
+        source_extensions.append({"label": "主办方官网活动议程与列名", "tab": "T15",
+                                  "records": len(agenda["rows"]),
+                                  "institutions": len({row["kt_id"] for row in agenda["rows"]})})
+    retained_recruitment = supplement.get("retained_recruitment_fields")
+    if retained_recruitment:
+        rows = retained_recruitment["rows"]
+        source_extensions.append({"label": "雇主招聘原件中的资格与地点", "tab": "T08", "records": len(rows),
+                                  "institutions": len({row["ktid"] for row in rows})})
     if source_extensions:
         summary["source_extensions"] = source_extensions
     translations = {}
@@ -2062,6 +2073,12 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         if tab == "T12" and gleif:
             basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
             fill_gleif_relationships(published[tab], gleif, digest(basis.encode()))
+        if tab == "T15" and agenda:
+            basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
+            fill_event_agendas(published[tab], agenda, digest(basis.encode()))
+        if tab == "T08" and retained_recruitment:
+            basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
+            fill_retained_recruitment(published[tab], retained_recruitment, digest(basis.encode()))
         files[filename] = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
     funding_details = federal_subgrant_rows(subgrants or {}, approved_scope, transactions=True)
     funding_details.extend(education_transaction(award) for award in awards)
@@ -2147,6 +2164,8 @@ def main():
     parser.add_argument("--gleif-sha256")
     parser.add_argument("--named-project-observations", type=Path)
     parser.add_argument("--named-project-sha256")
+    parser.add_argument("--agenda-observations", type=Path)
+    parser.add_argument("--agenda-sha256")
     args = parser.parse_args()
     try:
         report = build(args.delivery, args.baseline, args.output, args.preview, args.rsi_progress,
@@ -2156,7 +2175,8 @@ def main():
                        args.prime_award_observations, args.prime_award_sha256,
                        args.sec_annual_observations, args.sec_annual_sha256,
                        args.gleif_observations, args.gleif_sha256,
-                       args.named_project_observations, args.named_project_sha256)
+                       args.named_project_observations, args.named_project_sha256,
+                       args.agenda_observations, args.agenda_sha256)
     except (KeyError, ValueError, TypeError, OSError) as exc:
         parser.exit(1, f"Archive release refused: {exc}\n")
     print(json.dumps(report, ensure_ascii=False, sort_keys=True))

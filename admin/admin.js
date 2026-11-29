@@ -1011,6 +1011,8 @@
       var eventLabel = {
         genre_explicit_in_exact_official_event_title: "官方原件列示的会议类型",
         actual_proceeding_close_day: "正式纪要",
+        official_published_agenda_listed: "官网议程列名",
+        explicit_public_organizer_clause: "官网明确列示主办方",
         official_calendar_scheduled_local_start_day: "日程排期",
         official_calendar_scheduled_local_end_day: "日程排期",
         official_event_page_venue_or_online_format: "官方排期地点／形式",
@@ -1041,7 +1043,7 @@
         convener_of_its_own_annual_stockholders_meeting: "正式会后披露"
       }[eventEvidence.kind];
       content = '<a href="' + esc(eventEvidence.url) + '" target="_blank" rel="noopener noreferrer">' +
-        esc(value) + '</a><br><small class="zga-muted">' + esc(eventLabel) + '</small>';
+        esc(displayValue(value)) + '</a><br><small class="zga-muted">' + esc(eventLabel) + '</small>';
     }
     var transactionEvidence = verified && key === "investment_time" && row.investment_time_evidence;
     if (transactionEvidence && value && validLink(transactionEvidence.url)) {
