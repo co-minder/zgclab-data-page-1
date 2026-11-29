@@ -940,7 +940,7 @@
       cease_and_desist_order: "停止令", civil_money_penalty_order: "民事罚款令",
       cease_and_desist_termination: "停止令终止", records_disposition_case: "档案处置案件",
       appellate_judgment_reversal_remand: "程序裁决，撤销并发回",
-      court_entered_consent_decree: "法院签发同意令"
+      court_entered_consent_decree: "法院签发同意令", consent_order_amendment: "同意令修订"
     };
     var statuses = {
       final_for_this_provision: "该条款的认定已终局",
@@ -1549,6 +1549,21 @@
       "案卷作为独立来源归档。和解、指控和后续修订保留原始程序口径，处置记录计入原始观测表。");
   }
 
+  function rsiRegulatoryAutomation(proof) {
+    if (!proof || !Array.isArray(proof.court) || !Array.isArray(proof.ocr)) return "";
+    var court = proof.court.map(function (row) {
+      return rsiRow(rsiInstitution(String(row.ktid)), [rsiNumber(row.originals),
+        rsiNumber(row.before_t02) + " → " + rsiNumber(row.after_t02)]);
+    });
+    var ocr = proof.ocr.map(function (row) {
+      return rsiRow(rsiInstitution(String(row.ktid)), [rsiNumber(row.scanned), rsiNumber(row.observations)]);
+    });
+    return rsiSection("rsi-regulatory-automation", "监管原件自动处理",
+      rsiTable("法院包自动发现", ["机构", "判决原件", "冷启动职能风险前后"], court) +
+      rsiTable("扫描件回放", ["机构", "扫描原件", "生成处置观测"], ocr),
+      "按核准名册定位法院包。扫描件按固定页数上限读取，每条字段保留页号和 OCR 位置。");
+  }
+
   function renderRsiView() {
     updateShellCrumb();
     var snapshot = window.ZGCLAB_RSI_VERIFIED || archiveVerification();
@@ -1604,6 +1619,7 @@
     html += rsiColdStartQa(progress.cold_start_qa);
     html += rsiAuthorityCatalogTrial(progress.authority_catalog_trial);
     html += rsiEpaDocketTrial(progress.epa_docket_trial);
+    html += rsiRegulatoryAutomation(progress.regulatory_automation);
     html += rsiSourceFieldLineage(snapshot.source_field_lineage);
     html += rsiLatestRound(rounds[rounds.length - 1], labels);
     html += rsiRoundHistory(rounds, ids.length * TABS.length);

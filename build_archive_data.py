@@ -367,7 +367,15 @@ def regulatory_source_rows(root, checksums, entry, approved_scope):
                     and "case_id" not in fields):
                 raise ValueError("Criminal outcome context differs from its official source")
             continue
-        if kind not in REGULATORY_EVENTS:
+        epa_amendment = (
+            kind == "consent_order_amendment"
+            and method == "official_epa_regulatory_disposition_v1"
+            and fields.get("disposition_status_at_event") == "consent_order_amended"
+            and "penalty_amount" not in fields
+            and re.fullmatch(r"https://yosemite[.]epa[.]gov/oa/rhc/epaadmin[.]nsf/Filings/[0-9a-f]{32}/[%]24File/[^/?#]+[.]pdf",
+                             row.get("source_url", ""), re.I)
+        )
+        if kind not in REGULATORY_EVENTS and not epa_amendment:
             raise ValueError("Invalid regulatory source fact")
         sources = {}
         output = {"event_kind": kind}
@@ -1385,6 +1393,25 @@ def verify_epa_docket_trial(value, approved_scope):
         seen.add(item["ktid"])
 
 
+def verify_regulatory_automation(value, approved_scope):
+    if (not isinstance(value, dict) or set(value) != {"proof_sha256", "court", "ocr"}
+            or not isinstance(value["proof_sha256"], str) or not re.fullmatch(r"[a-f0-9]{64}", value["proof_sha256"])):
+        raise ValueError("Invalid regulatory automation report")
+    for lane, columns in (("court", {"originals", "before_t02", "after_t02"}),
+                          ("ocr", {"scanned", "observations"})):
+        rows = value[lane]
+        if not isinstance(rows, list) or not rows:
+            raise ValueError("Regulatory automation lane must contain verified results")
+        seen = set()
+        for row in rows:
+            if (not isinstance(row, dict) or set(row) != columns | {"ktid"}
+                    or type(row["ktid"]) is not int or row["ktid"] not in approved_scope or row["ktid"] in seen
+                    or any(type(row[column]) is not int or row[column] < 0 for column in columns)
+                    or (lane == "ocr" and row["observations"] > row["scanned"])):
+                raise ValueError("Regulatory automation outcome differs from scope or evidence totals")
+            seen.add(row["ktid"])
+
+
 def verified_rsi_progress(path, root, approved_scope, cells, sources):
     progress = json.loads(path.read_bytes())
     delivery_bytes = (root / "delivery.json").read_bytes()
@@ -1430,6 +1457,8 @@ def verified_rsi_progress(path, root, approved_scope, cells, sources):
         verify_authority_catalog_trial(progress["authority_catalog_trial"], approved_scope)
     if "epa_docket_trial" in progress:
         verify_epa_docket_trial(progress["epa_docket_trial"], approved_scope)
+    if "regulatory_automation" in progress:
+        verify_regulatory_automation(progress["regulatory_automation"], approved_scope)
     return progress
 
 
@@ -1474,7 +1503,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None):
     index_body = "\n".join(index_lines) + "\n"
     files["rsi.js"] = rsi_index(index_body, summary)
     if "rsi_progress" in summary:
-        for report in ("authority_catalog_trial", "epa_docket_trial"):
+        for report in ("authority_catalog_trial", "epa_docket_trial", "regulatory_automation"):
             summary["rsi_progress"].pop(report, None)
     files["index.js"] = index_body + SUMMARY + literal(summary) + ";\n"
 
