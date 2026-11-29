@@ -856,6 +856,7 @@
     if (def.code === "T01" && T01_TRADEMARK_FIELDS[key]) return T01_TRADEMARK_FIELDS[key];
     if (def.code === "T16" && T16_GOVERNANCE_FIELDS[key]) return T16_GOVERNANCE_FIELDS[key];
     if (def.code === "T17" && T17_AUDIT_FIELDS[key]) return T17_AUDIT_FIELDS[key];
+    if (def.code === "T18" && T18_DISCLOSURE_FIELDS[key]) return T18_DISCLOSURE_FIELDS[key];
     if (def.code === "T19" && T19_REPOSITORY_FIELDS[key]) return T19_REPOSITORY_FIELDS[key];
     if (def.code === "T11" && T11_SUBGRANT_FIELDS[key]) return T11_SUBGRANT_FIELDS[key];
     if (COMMON_FIELDS[key]) {
@@ -890,6 +891,16 @@
   var T17_AUDIT_FIELDS = {
     audited_printed_amount: f("audited_printed_amount", "财报原列金额与单位", "text", { width: 185 }),
     financial_statement_scope: f("financial_statement_scope", "财报科目适用范围", "text", { width: 235 })
+  };
+
+  var T18_DISCLOSURE_FIELDS = {
+    funding_amount_basis: f("funding_amount_basis", "金额口径", "text", {width: 180}),
+    funding_transaction_id: f("funding_transaction_id", "公开明细编号", "text", {width: 165}),
+    funding_prime_id: f("funding_prime_id", "联邦主奖编号", "text", {width: 165}),
+    funding_agency: f("funding_agency", "联邦授予机构", "text", {width: 190}),
+    funding_report_action_date: f("funding_report_action_date", "转拨申报所列日期", "date", {width: 170}),
+    funding_award_year: f("funding_award_year", "授予年份", "text", {width: 130}),
+    funding_reports_for_same_award: f("funding_reports_for_same_award", "同一转拨申报数", "text", {width: 160})
   };
 
   var T19_REPOSITORY_FIELDS = {
@@ -934,7 +945,7 @@
   function supplementalFieldDefinitions(def) {
     return {T14: T14_ANNOUNCEMENT_FIELDS, T11: T11_SUBGRANT_FIELDS, T15: T15_HOST_FIELDS,
       T13: T13_DISCLOSURE_FIELDS, T12: T12_EXHIBIT_FIELDS, T08: T08_PROGRAM_FIELDS, T01: T01_TRADEMARK_FIELDS,
-      T16: T16_GOVERNANCE_FIELDS, T17: T17_AUDIT_FIELDS, T19: T19_REPOSITORY_FIELDS}[def.code];
+      T16: T16_GOVERNANCE_FIELDS, T17: T17_AUDIT_FIELDS, T18: T18_DISCLOSURE_FIELDS, T19: T19_REPOSITORY_FIELDS}[def.code];
   }
 
   function detailColumns(def, verified, rows) {
@@ -944,7 +955,9 @@
     var extra = supplementalFieldDefinitions(def);
     if (!extra) return columns;
     var labels = Object.keys(extra).filter(function (key) {
-      return rows.some(function (row) { return row[key] && row.field_source_urls && validLink(row.field_source_urls[key]); });
+      return rows.some(function (row) {
+        return row[key] && (def.code === "T18" || (row.field_source_urls && validLink(row.field_source_urls[key])));
+      });
     });
     return labels.length ? columns.slice(0, 2).concat(labels, columns.slice(2)) : columns;
   }

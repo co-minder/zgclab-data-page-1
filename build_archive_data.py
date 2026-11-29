@@ -1104,7 +1104,7 @@ def merge_federal_subgrants(archived, observations, expected_sha256):
                      for row in previous.values()]}
 
 
-def federal_subgrant_rows(group, approved_scope):
+def federal_subgrant_rows(group, approved_scope, *, transactions=False):
     """Map first-tier reports without interpreting reported amounts as payments."""
     from datetime import date
 
@@ -1162,6 +1162,12 @@ def federal_subgrant_rows(group, approved_scope):
                              "prime_award_id", "prime_awarding_agency")
         if subaward:
             fields_with_links += ("subaward_public_id",)
+        if transactions:
+            from archive_public_source_additions import subgrant_transaction
+            projected[report_key] = (group_id, reports, subgrant_transaction(
+                kid, source, funder, agency, award, day, amount, subaward, reports
+            ))
+            continue
         projected[report_key] = (group_id, reports, {
             **({"subaward_public_id": subaward} if subaward else {}),
             "kt_id": kid, "funder_name": funder, "institution_nature": "联邦转拨资助披露",
@@ -1875,7 +1881,8 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         supplement.get("host_schedules"), supplement.get("unit_directories"), supplement.get("professional_bios")
     )
     from archive_public_source_additions import (
-        append_public, cordis_partnerships, education_awards, education_partnerships, filed_institutional_holdings,
+        append_public, cordis_partnerships, education_awards, education_partnerships, education_transaction,
+        filed_institutional_holdings,
         historical_trademark_profiles, issuer_subsidiaries, managed_funds, merge_education_replay, recruitment_programs
     )
     ies = merge_education_replay(
@@ -1934,7 +1941,9 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("scholarly_rss", "学术成果库订阅与作品原件", "T19", "rows"),
         ("warn", "加州雇主变动公告", "T17", "rows"),
         ("federal_subgrants", "联邦转拨资助披露", "T11", "rows"),
+        ("federal_subgrants", "联邦一级转拨申报明细", "T18", "rows"),
         ("ies_awards", "教育科学研究所项目库", "T11", "rows"),
+        ("ies_awards", "教育科学研究所项目授予明细", "T18", "rows"),
         ("managed_funds", "基金发行人事实资料与校方基金规则", "T13", "rows"),
         ("issuer_subsidiaries", "年报附表的子公司与注册地", "T12", "rows"),
         ("professional_bios", "官方职业履历与任职名录", "T07", "rows"),
@@ -2009,9 +2018,11 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             visible_tabs[kid] += int(shown[kid] > 0)
         shared = [row for row in rows if row["kt_id"] not in approved_scope]
         files[filename] = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
+    funding_details = federal_subgrant_rows(subgrants or {}, approved_scope, transactions=True)
+    funding_details.extend(education_transaction(award) for award in awards)
     extra = extension_tables(root, json.loads((root / "delivery.json").read_bytes())["files"],
-                             approved_scope, authenticated_file, public_url,
-                             supplement)
+                             approved_scope, authenticated_file, public_url, supplement,
+                             funding_details=funding_details)
     for tab, name in EXTRA_FILES.items():
         rows = extra[tab]
         shown = Counter(row["kt_id"] for row in rows)

@@ -35,7 +35,7 @@ CIVILIAN_ORGS = {1001210, 1001290, 1001190, 1002550}
 ORIGINAL_CHANNELS = {"reviewed_news": "舆情表", "reviewed_clue": "线索表", "reviewed_social": "社媒表"}
 
 
-def extension_tables(root, sums, scope, read_signed, public_url, supplemental):
+def extension_tables(root, sums, scope, read_signed, public_url, supplemental, *, funding_details=()):
     tables = {tab: {} for tab in FILES}
 
     def add(tab, ktid, url, key, **fields):
@@ -211,6 +211,10 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental):
     for tab, rows in details:
         for kid, url, key, values in rows:
             add(tab, kid, url, key, **values)
+    for index, row in enumerate(funding_details):
+        details = dict(row)
+        kid, source = details.pop("kt_id"), details.pop("source_url")
+        add("T18", kid, source, ("official_funding", index), **details)
     return {tab: [row for _, row in sorted(data.items(), key=lambda item: (item[0][0], str(item[0][1:]))) ]
             for tab, data in tables.items()}
 

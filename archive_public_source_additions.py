@@ -129,6 +129,39 @@ def education_awards(group, approved, existing):
         yield output
 
 
+def subgrant_transaction(kid, source, funder, agency, prime_id, day, amount, public_id, reports):
+    """Project one Treasury first-tier report with its reporting basis."""
+    row = {
+        "kt_id": kid, "source_url": source, "transaction_kind": "联邦转拨申报",
+        "counterparty": funder, "funding_agency": agency, "funding_prime_id": prime_id,
+        "funding_report_action_date": day, "amount": amount, "currency": "USD",
+        "funding_amount_basis": "转拨申报所列金额",
+        "funding_reports_for_same_award": reports,
+    }
+    if public_id:
+        row["funding_transaction_id"] = public_id
+    original_fields = ("counterparty", "funding_agency", "funding_prime_id", "funding_report_action_date",
+                       "amount", "funding_transaction_id")
+    row["field_source_urls"] = {field: source for field in original_fields if field in row}
+    return row
+
+
+def education_transaction(award):
+    """Use the validated IES project disclosure and retain its exact award period."""
+    source = award["source_url"]
+    row = {
+        "kt_id": award["kt_id"], "source_url": source, "transaction_kind": "项目直接授予",
+        "program": award["ies_project_title"], "counterparty": award["funder_name"],
+        "amount": award["funder_amount"].removeprefix("$").replace(",", ""), "currency": "USD",
+        "period": award["ies_project_period"], "funding_award_year": award["award_year"],
+        "funding_transaction_id": award["ies_award_id"], "funding_amount_basis": "项目页所列授予额",
+    }
+    row["field_source_urls"] = dict.fromkeys(
+        ("program", "counterparty", "amount", "period", "funding_award_year", "funding_transaction_id"), source
+    )
+    return row
+
+
 def education_partnerships(group, awards, existing):
     index = {(row["kt_id"], row["ies_award_id"]): row for row in awards}
     originals = {(int(row["ktid"]), row["award_id"]): row["source_sha256"] for row in group.get("rows", ())}
