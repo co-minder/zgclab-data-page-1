@@ -1456,6 +1456,28 @@ def verify_newsroom_trial(value, approved_scope):
         seen.add(case["ktid"])
 
 
+
+def verify_onboarding_automation(value, approved_scope):
+    if (not isinstance(value, dict) or set(value) != {"proof_sha256", "institutions"}
+            or not isinstance(value["proof_sha256"], str)
+            or not re.fullmatch(r"[a-f0-9]{64}", value["proof_sha256"])
+            or not isinstance(value["institutions"], list) or not value["institutions"]):
+        raise ValueError("Invalid onboarding automation proof")
+    seen = set()
+    for case in value["institutions"]:
+        if (not isinstance(case, dict) or set(case) != {"ktid", "tables", "receipts", "selected_round", "status"}
+                or type(case["ktid"]) is not int or case["ktid"] not in approved_scope or case["ktid"] in seen
+                or type(case["selected_round"]) is not int or case["selected_round"] not in (1, 2)
+                or case["status"] not in {"improved", "regression", "no_additional_receipted_fields", "incomplete"}
+                or (case["selected_round"] == 2) != (case["status"] == "improved")):
+            raise ValueError("Invalid onboarding automation case")
+        for key, maximum in (("tables", 15), ("receipts", None)):
+            values = case[key]
+            if (not isinstance(values, list) or len(values) != 2
+                    or any(type(n) is not int or n < 0 or (maximum is not None and n > maximum) for n in values)):
+                raise ValueError("Invalid onboarding automation counts")
+        seen.add(case["ktid"])
+
 def verified_rsi_progress(path, root, approved_scope, cells, sources):
     progress = json.loads(path.read_bytes())
     delivery_bytes = (root / "delivery.json").read_bytes()
@@ -1495,6 +1517,8 @@ def verified_rsi_progress(path, root, approved_scope, cells, sources):
     if (not isinstance(job_routing, dict) or set(job_routing) - job_statuses
             or any(type(value) is not int or value < 0 for value in job_routing.values())):
         raise ValueError("RSI progress has an invalid job evidence summary")
+    if "onboarding_automation" in progress:
+        verify_onboarding_automation(progress["onboarding_automation"], approved_scope)
     if "cold_start_qa" in progress:
         verify_cold_start_qa(progress["cold_start_qa"], approved_scope)
     if "authority_catalog_trial" in progress:
@@ -1551,7 +1575,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None):
     index_body = "\n".join(index_lines) + "\n"
     files["rsi.js"] = rsi_index(index_body, summary)
     if "rsi_progress" in summary:
-        for report in ("authority_catalog_trial", "epa_docket_trial", "regulatory_automation", "independent_directory_trial", "newsroom_trial"):
+        for report in ("authority_catalog_trial", "epa_docket_trial", "regulatory_automation", "independent_directory_trial", "newsroom_trial", "onboarding_automation"):
             summary["rsi_progress"].pop(report, None)
     files["index.js"] = index_body + SUMMARY + literal(summary) + ";\n"
 

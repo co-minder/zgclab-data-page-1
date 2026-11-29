@@ -1599,6 +1599,27 @@
       "从已批准的机构域名发现官方新闻订阅。采集原件和入表结果分别统计。");
   }
 
+
+  function rsiOnboardingAutomation(proof) {
+    if (!proof || !Array.isArray(proof.institutions)) return "";
+    var statuses = {
+      improved: "采用第二轮",
+      regression: "发现字段回退，已保留首轮",
+      no_additional_receipted_fields: "未增加字段凭据，已保留首轮",
+      incomplete: "补采未完成，已保留首轮"
+    };
+    var rows = proof.institutions.map(function (row) {
+      return rsiRow(rsiInstitution(String(row.ktid)), [
+        rsiNumber(row.tables[0]) + " → " + rsiNumber(row.tables[1]),
+        rsiNumber(row.receipts[0]) + " → " + rsiNumber(row.receipts[1]),
+        esc(statuses[row.status] || "已保留首轮")
+      ]);
+    });
+    return rsiSection("rsi-onboarding-automation", "新增机构自动化试跑",
+      rsiTable("新增机构自动化试跑", ["机构", "首轮 → 补采（15 张表）", "首轮 → 补采（字段凭据）", "采用结果"], rows),
+      "用批准名单和官网从零历史资料启动。系统发现来源、填表并根据字段缺口补采一次。");
+  }
+
   function renderRsiView() {
     updateShellCrumb();
     var snapshot = window.ZGCLAB_RSI_VERIFIED || archiveVerification();
@@ -1651,6 +1672,7 @@
       rsiTable("各交付栏覆盖", coverageHeadings, tabRows),
       "覆盖按机构 × 栏目计。重点字段齐要求该栏每条记录的重点字段均有值。" +
       (showGaps ? " 共 " + rsiNumber(total.gaps) + " 个机构 × 栏目 × 字段待补。" : ""));
+    html += rsiOnboardingAutomation(progress.onboarding_automation);
     html += rsiColdStartQa(progress.cold_start_qa);
     html += rsiAuthorityCatalogTrial(progress.authority_catalog_trial);
     html += rsiEpaDocketTrial(progress.epa_docket_trial);
