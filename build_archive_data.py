@@ -1971,6 +1971,8 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("sessions", "主办方独立议程 PDF", "T20", None),
         ("issuer_agenda", "发行人活动排期原件", "T20", "rows"),
         ("issuer_session_transcripts", "主办方公开分场实录", "T20", "rows"),
+        ("education_event_calendar", "校方专业教育项目日历", "T15", "rows"),
+        ("official_event_topics", "校方日历和主办方活动页主题", "T15", "rows"),
         ("civic_research", "机构官方教育成果目录与作品页", "T19", "rows"),
         ("crossref", "Crossref DOI 登记", "T19", "rows"),
         ("scholarly_rss", "学术成果库订阅与作品原件", "T19", "rows"),
@@ -2118,6 +2120,16 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
     for tab, name in FILES.items():
         filename = f"{tab}_{name}.js"
         rows = baseline_rows(baseline / filename, tab)
+        shared = [row for row in rows if row["kt_id"] not in approved_scope]
+        if tab == "T15":
+            from archive_host_calendar import education_scheduled_events, fill_official_event_topics
+            if agenda:
+                basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
+                fill_event_agendas(published[tab], agenda, digest(basis.encode()))
+            fill_official_event_topics(published[tab], supplement.get("official_event_topics", {}).get("rows", []), public_url)
+            append_public(published, cells, tab, education_scheduled_events(
+                supplement.get("education_event_calendar"), approved_scope, published[tab], public_url
+            ))
         shown = Counter(row["kt_id"] for row in published[tab])
         for kid in sorted(approved_scope):
             cell = cells[f"{kid}/{tab}"]
@@ -2127,13 +2139,9 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
                     cell["status"] = "filled_with_open_fields"
             summary["institutions"].setdefault(kid, {})[tab] = panel(cell, shown[kid])
             visible_tabs[kid] += int(shown[kid] > 0)
-        shared = [row for row in rows if row["kt_id"] not in approved_scope]
         if tab == "T12" and gleif:
             basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
             fill_gleif_relationships(published[tab], gleif, digest(basis.encode()))
-        if tab == "T15" and agenda:
-            basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
-            fill_event_agendas(published[tab], agenda, digest(basis.encode()))
         if tab == "T08" and retained_recruitment:
             basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
             fill_retained_recruitment(published[tab], retained_recruitment, digest(basis.encode()))

@@ -223,6 +223,7 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental, *
             if key not in known_publications:
                 add("T19", kid, url, (key[1],), **values)
                 known_publications.add(key)
+    apply_research_abstracts(tables["T19"].values(), (supplemental or {}).get("research_abstracts", {}), public_url)
     apply_research_translations(tables["T19"].values(), (supplemental or {}).get("research_translations", {}))
     for group in ("issuer_agenda", "issuer_session_transcripts"):
         for kid, url, values in official_session_rows((supplemental or {}).get(group, {}), public_url):
@@ -299,6 +300,24 @@ def discovered_research_rows(group, public_url):
             values["publisher_date"] = date
         values["field_source_urls"] = {key: url for key in values if key != "output_type"}
         yield kid, url, values
+
+
+def apply_research_abstracts(rows, group, public_url):
+    if not group:
+        return
+    if group["schema"] != "zgclab.t19-publisher-abstract-excerpts.v1":
+        raise ValueError("Unsupported publisher abstract bundle")
+    indexed = {(row["kt_id"], row["source_url"]): row for row in rows if not row.get("summary")}
+    for receipt in group["rows"]:
+        row = indexed.pop((receipt["ktid"], receipt["source_url"]), None)
+        excerpt = receipt["summary"]
+        source = public_url(receipt["abstract_url"])
+        if (row is None or receipt["title"] != row["title"] or not isinstance(excerpt, str)
+                or not 0 < len(excerpt.split()) <= 18 or not source or not receipt["pointer"]
+                or not re.fullmatch(r"[a-f0-9]{64}", receipt["source_sha256"])):
+            raise ValueError("Publisher abstract does not bind to the existing research work")
+        row["summary"] = excerpt
+        row.setdefault("field_source_urls", {})["summary"] = source
 
 
 def apply_research_translations(rows, group):

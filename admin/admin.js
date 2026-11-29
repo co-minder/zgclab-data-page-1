@@ -964,6 +964,7 @@
   };
 
   var T15_HOST_FIELDS = {
+    schedule_basis: f("schedule_basis", "活动日期口径", "text", {width: 180}),
     host_event_period: f("host_event_period", "主办方公布的完整会期", "text", { width: 220 }),
     participant_appearance_date: f("participant_appearance_date", "参会方公布的活动日期", "date", { width: 164 })
   };

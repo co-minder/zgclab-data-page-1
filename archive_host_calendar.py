@@ -78,3 +78,52 @@ def host_calendar(delivery, group, baseline_sha):
         links.update(host_event_period=source_url(item["source"]), participant_appearance_date=item["target"]["source_url"])
         output[id(row)] = values, links
     return output
+
+
+def education_scheduled_events(group, approved, existing, public_url):
+    if not group:
+        return
+    if group["schema"] != "official_education_scheduled_incidents/v1":
+        raise ValueError("Unexpected education calendar schema")
+    source = group["source"]
+    url = public_url(source["source_url"])
+    if (not url or source["source_kind"] != "official_professional_education_term_table"
+            or not re.fullmatch(r"[a-f0-9]{64}", source["source_sha256"])):
+        raise ValueError("Education schedule requires the official calendar original")
+    seen = {(r["kt_id"], r["conference_name"].casefold(), r.get("start_date")) for r in existing}
+    required = {"conference_name", "conference_name_en", "conference_type", "start_date", "source_url"}
+    for row in group["rows"]:
+        kid = int(row["kt_id"])
+        values = row["values"]
+        evidence = row["field_evidence"]
+        day = values["start_date"]
+        key = kid, values["conference_name"].casefold(), day
+        if (kid not in approved or row["tab"] != "T15" or values["source_url"] != url
+                or not required <= values.keys() or not values.keys() <= required | {"location"}
+                or evidence.keys() != values.keys() or date.fromisoformat(day).isoformat() != day
+                or row["source_fields"]["schedule_status"] != "officially_scheduled"
+                or any(ref["source_url"] != url or ref["source_sha256"] != source["source_sha256"]
+                       or ref["source_id"] != source["source_id"] or not ref["pointer"] for ref in evidence.values())):
+            raise ValueError("Education event fields need exact calendar references")
+        if key not in seen:
+            seen.add(key)
+            yield {"kt_id": kid, **values, "schedule_basis": "校方日历所列排期",
+                   "field_source_urls": {key: url for key in values.keys() | {"schedule_basis"}}}
+
+
+def fill_official_event_topics(rows, fills, public_url):
+    for item in fills:
+        target = int(item["ktid"]), item["target_conference_name"], item["target_source_url"], item["target_start_date"]
+        matches = [row for row in rows if (row["kt_id"], row["conference_name"], row["source_url"], row.get("start_date")) == target]
+        (receipt,) = item["field_evidence"]["topic"]
+        if len(matches) > 1:
+            matches = [row for row in matches if
+                       row.get("event_field_evidence", {}).get("conference_type", {}).get("url") == receipt["official_event_url"]]
+        topic = item["patch"]["topic"]
+        origin = public_url(receipt["url"])
+        if (item["tab"] != "T15" or len(matches) != 1 or matches[0].get("topic") or origin != target[2]
+                or not topic or not receipt["locator"] or not receipt["quote"]
+                or not re.fullmatch(r"[a-f0-9]{64}", receipt["sha256"])):
+            raise ValueError("Event topic must fill a unique existing meeting with exact source evidence")
+        matches[0]["topic"] = topic
+        matches[0].setdefault("field_source_urls", {})["topic"] = origin
