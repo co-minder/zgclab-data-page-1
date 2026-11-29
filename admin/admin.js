@@ -1469,6 +1469,30 @@
       rsiTable("后续采集重点", ["来源类别", "下一步", "涉及机构", "待首次入表的机构 × 栏目"], rows));
   }
 
+  function rsiColdStartQa(summary) {
+    if (!summary || summary.schema !== "zgclab.rsi-cold-start-qa.v1") return "";
+    var failures = summary.failure_counts;
+    var metrics = [
+      ["已完成的机构", rsiNumber(summary.verified) + " / " + rsiNumber(summary.attempted)],
+      ["有记录的机构 × 栏目", rsiNumber(summary.cells_with_rows) + " / " + rsiNumber(summary.cells_checked)],
+      ["生成的核验记录", rsiNumber(summary.accepted_rows)]
+    ];
+    var body = '<dl class="zga-rsi-metrics">' + metrics.map(function (metric) {
+      return '<div><dt>' + metric[0] + '</dt><dd>' + metric[1] + '</dd></div>';
+    }).join("") + '</dl>';
+    if (summary.incomplete) {
+      var reasons = [["robots 规则拒绝", failures.robots_excluded], ["HTTP 访问失败", failures.http_access_error],
+        ["仅取得不可用原件", failures.no_usable_original]];
+      body += rsiTable("未完成原因", ["原因", "机构数"], reasons.filter(function (reason) {
+        return reason[1] > 0;
+      }).map(function (reason) {
+        return rsiRow(reason[0], [rsiNumber(reason[1])]);
+      }));
+    }
+    return rsiSection("rsi-cold-start-qa", "冷启动复用验证", body,
+      "从核验过的官网入口独立运行，使用零条历史资料。栏目分母只统计完成验证的机构。");
+  }
+
   function renderRsiView() {
     updateShellCrumb();
     var snapshot = window.ZGCLAB_RSI_VERIFIED || archiveVerification();
@@ -1521,6 +1545,7 @@
       rsiTable("各交付栏覆盖", coverageHeadings, tabRows),
       "覆盖按机构 × 栏目计。重点字段齐要求该栏每条记录的重点字段均有值。" +
       (showGaps ? " 共 " + rsiNumber(total.gaps) + " 个机构 × 栏目 × 字段待补。" : ""));
+    html += rsiColdStartQa(progress.cold_start_qa);
     html += rsiSourceFieldLineage(snapshot.source_field_lineage);
     html += rsiLatestRound(rounds[rounds.length - 1], labels);
     html += rsiRoundHistory(rounds, ids.length * TABS.length);

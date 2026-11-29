@@ -1281,6 +1281,31 @@ def verified_source_field_lineage(lineage, root, approved_scope, sources, delive
     return lineage
 
 
+def verify_cold_start_qa(value, approved_scope):
+    """Keep the reusable-collection QA view separate from accepted archive records."""
+    numbers = {"cohorts", "attempted", "verified", "incomplete", "cells_checked", "cells_with_rows",
+               "accepted_rows", "evidence_without_confirmed_row", "source_needed", "not_applicable_cells"}
+    failure_fields = {"robots_excluded", "http_access_error", "no_usable_original"}
+    if (not isinstance(value, dict) or set(value) != numbers | {"schema", "failure_counts", "proof_sha256"}
+            or value["schema"] != "zgclab.rsi-cold-start-qa.v1"
+            or any(type(value[field]) is not int or value[field] < 0 for field in numbers)
+            or not isinstance(value["proof_sha256"], str)
+            or not re.fullmatch(r"[a-f0-9]{64}", value["proof_sha256"])):
+        raise ValueError("Invalid cold-start QA summary shape")
+    failure_counts = value["failure_counts"]
+    if (not isinstance(failure_counts, dict) or set(failure_counts) != failure_fields
+            or any(type(count) is not int or count < 0 for count in failure_counts.values())):
+        raise ValueError("Invalid cold-start QA failure counts")
+    if (not 1 <= value["cohorts"] <= value["attempted"] <= len(approved_scope)
+            or value["attempted"] != value["verified"] + value["incomplete"]
+            or sum(failure_counts.values()) != value["incomplete"]
+            or value["cells_checked"] != value["verified"] * len(FILES)
+            or value["cells_checked"] != (value["cells_with_rows"] + value["evidence_without_confirmed_row"]
+                                          + value["source_needed"] + value["not_applicable_cells"])
+            or value["accepted_rows"] < value["cells_with_rows"]):
+        raise ValueError("Cold-start QA totals do not reconcile")
+
+
 def verified_rsi_progress(path, root, approved_scope, cells, sources):
     progress = json.loads(path.read_bytes())
     delivery_bytes = (root / "delivery.json").read_bytes()
@@ -1320,6 +1345,8 @@ def verified_rsi_progress(path, root, approved_scope, cells, sources):
     if (not isinstance(job_routing, dict) or set(job_routing) - job_statuses
             or any(type(value) is not int or value < 0 for value in job_routing.values())):
         raise ValueError("RSI progress has an invalid job evidence summary")
+    if "cold_start_qa" in progress:
+        verify_cold_start_qa(progress["cold_start_qa"], approved_scope)
     return progress
 
 
