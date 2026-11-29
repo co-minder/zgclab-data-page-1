@@ -1076,6 +1076,34 @@ def original_field_updates(root, sums, scope, delivery, updates):
     return existing, additions
 
 
+def merge_federal_subgrants(archived, observations, expected_sha256):
+    """Preserve earlier reports and enrich matching identities from native replay."""
+    if observations is None and expected_sha256 is None:
+        return archived
+    if observations is None or not expected_sha256 or not re.fullmatch(r"[0-9a-f]{64}", expected_sha256):
+        raise ValueError("Federal subgrant observations require their replay digest")
+    raw = observations.read_bytes()
+    if digest(raw) != expected_sha256:
+        raise ValueError("Federal subgrant replay differs from its digest")
+    previous = {row["source_report_key"]: row for row in (archived or {}).get("rows", ())}
+    existing = set()
+    for line in raw.splitlines():
+        row = json.loads(line)
+        key = row["source_report_key"]
+        if key in existing:
+            raise ValueError("Federal subgrant replay repeats a report key")
+        existing.add(key)
+        if key in previous:
+            before = previous[key]
+            if any(row[field] != before[field] for field in
+                   ("ktid", "opaque_subaward_key", "source_report_fingerprint", "prime_public_url")):
+                raise ValueError("Federal subgrant report identity changed")
+        previous[key] = row
+    groups = Counter((row["ktid"], row["opaque_subaward_key"]) for row in previous.values())
+    return {"rows": [{**row, "reports_for_same_subaward": groups[row["ktid"], row["opaque_subaward_key"]]}
+                     for row in previous.values()]}
+
+
 def federal_subgrant_rows(group, approved_scope):
     """Map first-tier reports without interpreting reported amounts as payments."""
     from datetime import date
@@ -1095,32 +1123,47 @@ def federal_subgrant_rows(group, approved_scope):
         report_key = record["source_report_key"]
         reports = record["reports_for_same_subaward"]
         group_id = (kid, group_key)
-        if (type(kid) is not int or kid not in approved_scope or set(data) != fields
-                or set(evidence) != fields
+        expected = fields | ({"subaward_public_id"} & data.keys())
+        if (type(kid) is not int or kid not in approved_scope or set(data) != expected
+                or set(evidence) != expected
                 or record["source_url"] != "https://api.usaspending.gov/api/v2/search/spending_by_award/"
                 or record["observation_kind"] != "treasury_reported_first_tier_sub_grant"
                 or not re.fullmatch(r"https://www\.usaspending\.gov/award/ASST_[A-Z]+_[A-Za-z0-9_.-]+_\d{3,4}", source or "")
                 or any(not re.fullmatch(r"[0-9a-f]{64}", record[key])
                        for key in ("source_sha256", "source_report_key", "source_report_fingerprint", "opaque_subaward_key"))
+                or report_key != digest(json.dumps(
+                    [kid, group_key, record["source_report_fingerprint"]], separators=(",", ":")
+                ).encode())
                 or type(reports) is not int or reports < 1 or report_key in projected):
             raise ValueError("Federal subgrant report identity or archived source is invalid")
-        if (not all(isinstance(item.get("literal"), str) and item["literal"]
-                    and re.fullmatch(r"/results/\d+/[^/]+", item.get("locator", ""))
-                    for item in evidence.values()) or
-                len({item["locator"].split("/")[2] for item in evidence.values()}) != 1):
+        locations = {
+            key: (item.get("locator", item.get("pointer", "")), item.get("literal", item.get("quote")))
+            for key, item in evidence.items()
+        }
+        if (not all(isinstance(quote, str) and quote and re.fullmatch(r"/results/\d+/[^/]+", pointer)
+                    for pointer, quote in locations.values()) or
+                len({pointer.split("/")[2] for pointer, _ in locations.values()}) != 1):
             raise ValueError("Federal subgrant fields must bind one reported row")
+        subaward = data.get("subaward_public_id")
+        if subaward and (not re.fullmatch(r"(?:[A-Z]{1,6}-?)?[0-9]{2,24}(?:-[0-9]{2,16}){0,2}", subaward)
+                         or locations["subaward_public_id"][1] != subaward
+                         or locations["subaward_public_id"][0].rsplit("/", 1)[-1] != "Sub-Award ID"):
+            raise ValueError("Federal subaward identifier differs from its original")
         day, amount = data["subaward_action_day"], data["subaward_reported_amount_usd"]
         funder = display_value(data["pass_through_organization"])
         agency = display_value(data["prime_awarding_agency"])
         award = display_value(data["prime_award_id"])
         if (not funder or not agency or not award or date.fromisoformat(day).isoformat() != day
-                or not re.fullmatch(r"(?:0|[1-9]\d*)\.\d{2}", amount)
-                or amount == "0.00" or data["award_basis"] != "source_reported_first_tier_sub_grant_snapshot"):
+                or not re.fullmatch(r"-?(?:0|[1-9]\d*)\.\d{2}", amount)
+                or data["award_basis"] != "source_reported_first_tier_sub_grant_snapshot"):
             raise ValueError("Federal subgrant requires a reported amount, date and parties")
         counts[group_id] += 1
         fields_with_links = ("funder_name", "funder_amount", "funding_time",
                              "prime_award_id", "prime_awarding_agency")
+        if subaward:
+            fields_with_links += ("subaward_public_id",)
         projected[report_key] = (group_id, reports, {
+            **({"subaward_public_id": subaward} if subaward else {}),
             "kt_id": kid, "funder_name": funder, "institution_nature": "联邦转拨资助披露",
             "funding_time": day, "funder_amount": f"USD {amount}",
             "prime_award_id": award, "prime_awarding_agency": agency,
@@ -1214,9 +1257,7 @@ def read_delivery(root, preview, updates=(), subgrants=None):
     new_funders.extend(federal_subgrant_rows(subgrants or {}, approved_scope))
     for row in new_funders:
         cell = cells[f"{row['kt_id']}/T11"]
-        if not cell["rows"]:
-            raise ValueError("New funding record requires an existing applicable archive cell")
-        cell["rows"] += 1
+        cell["supplemental_rows"] = cell.get("supplemental_rows", 0) + 1
     published["T11"].extend(new_funders)
     sources = source_tables(root, sums, approved_scope, coverage)
     return approved_scope, cells, published, sources
@@ -1798,13 +1839,19 @@ def verified_rsi_progress(path, root, approved_scope, cells, sources):
 
 
 def build(root, baseline, output, preview=False, rsi_progress=None, funding_proof=None, funding_proof_sha256=None,
-          customer_tables=None, customer_tables_sha256=None):
+          customer_tables=None, customer_tables_sha256=None, federal_subgrant_observations=None,
+          federal_subgrant_sha256=None):
     from archive_customer_tables import FILES as EXTRA_FILES, extension_tables, read_supplement
     root, baseline, output = [p.resolve() for p in (root, baseline, output)]
     if (output in (root, baseline) or output.is_relative_to(root) or output.is_relative_to(HERE)
             or any((p / ".git").exists() for p in [output, *output.parents])):
         raise ValueError("Use a private output directory outside the Git worktree and delivery")
     supplement = read_supplement(customer_tables, customer_tables_sha256) or {}
+    subgrants = merge_federal_subgrants(
+        supplement.get("federal_subgrants"), federal_subgrant_observations, federal_subgrant_sha256
+    )
+    if subgrants is not None:
+        supplement["federal_subgrants"] = subgrants
     approved_scope, cells, published, sources = read_delivery(
         root, preview, supplement.get("original_field_updates", ()), supplement.get("federal_subgrants")
     )
@@ -1876,7 +1923,12 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         rows = baseline_rows(baseline / filename, tab)
         shown = Counter(row["kt_id"] for row in published[tab])
         for kid in sorted(approved_scope):
-            summary["institutions"].setdefault(kid, {})[tab] = panel(cells[f"{kid}/{tab}"], shown[kid])
+            cell = cells[f"{kid}/{tab}"]
+            if added := cell.get("supplemental_rows"):
+                cell = {**cell, "rows": cell["rows"] + added}
+                if cell["status"] in {"not_applicable", "collection_gap"} or cell["rows"] == added:
+                    cell["status"] = "filled_with_open_fields"
+            summary["institutions"].setdefault(kid, {})[tab] = panel(cell, shown[kid])
             visible_tabs[kid] += int(shown[kid] > 0)
         shared = [row for row in rows if row["kt_id"] not in approved_scope]
         files[filename] = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
@@ -1938,10 +1990,13 @@ def main():
     parser.add_argument("--funding-proof-sha256")
     parser.add_argument("--customer-tables", type=Path)
     parser.add_argument("--customer-tables-sha256")
+    parser.add_argument("--federal-subgrant-observations", type=Path)
+    parser.add_argument("--federal-subgrant-sha256")
     args = parser.parse_args()
     try:
         report = build(args.delivery, args.baseline, args.output, args.preview, args.rsi_progress,
-                       args.funding_proof, args.funding_proof_sha256, args.customer_tables, args.customer_tables_sha256)
+                       args.funding_proof, args.funding_proof_sha256, args.customer_tables, args.customer_tables_sha256,
+                       args.federal_subgrant_observations, args.federal_subgrant_sha256)
     except (KeyError, ValueError, TypeError, OSError) as exc:
         parser.exit(1, f"Archive release refused: {exc}\n")
     print(json.dumps(report, ensure_ascii=False, sort_keys=True))

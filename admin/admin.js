@@ -869,6 +869,7 @@
   };
 
   var T11_SUBGRANT_FIELDS = {
+    subaward_public_id: f("subaward_public_id", "转拨资助编号", "text", { width: 145 }),
     prime_award_id: f("prime_award_id", "联邦主资助编号", "text", { width: 145 }),
     prime_awarding_agency: f("prime_awarding_agency", "联邦授予机构", "text", { width: 195 })
   };
