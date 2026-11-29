@@ -108,7 +108,7 @@ def education_scheduled_events(group, approved, existing, public_url):
         if key not in seen:
             seen.add(key)
             yield {"kt_id": kid, **values, "schedule_basis": "校方日历所列排期",
-                   "field_source_urls": {key: url for key in values.keys() | {"schedule_basis"}}}
+                   "field_source_urls": {key: url for key in sorted(values.keys() | {"schedule_basis"})}}
 
 
 def fill_official_event_topics(rows, fills, public_url):

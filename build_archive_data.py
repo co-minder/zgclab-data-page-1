@@ -1990,6 +1990,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("audited_financials", "非营利机构审计财报与公立大学校区分表", "T17", "rows"),
         ("sec_annual", "SEC 历年 10-K 财务指标", "T17", "rows"),
         ("issuer_governance", "发行人章程变更法定申报", "T16", "rows"),
+        ("academic_units", "大学官方院系与服务单位目录", "T06", "rows"),
     ):
         group = supplement.get(name)
         if group is None:
@@ -2095,6 +2096,10 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
                                   "institutions": len({row["kt_id"] for row in rows})})
     if source_extensions:
         summary["source_extensions"] = source_extensions
+    from archive_academic_units import academic_units
+    append_public(published, cells, "T06", academic_units(
+        supplement.get("academic_units"), approved_scope, published["T06"], public_url
+    ))
     translations = {}
     for item in supplement.get("department_translations", {}).get("cases", []):
         if item["verdict"] != "supported" or item["eligibility"] != "english_display_candidate":
@@ -2115,6 +2120,22 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         row.setdefault("field_source_urls", {})["dept_function_zh"] = [link]
     if translations:
         raise ValueError("An original department mandate changed since translation")
+    if department_functions := supplement.get("department_function_zh"):
+        if department_functions["schema"] != "zgclab.t06-mandate-translations.v1":
+            raise ValueError("Unsupported department translation bundle")
+        targets = {(row["kt_id"], row["dept_name"], row.get("field_source_urls", {}).get("dept_function")): row
+                   for row in published["T06"] if row.get("dept_function")
+                   and isinstance(row.get("field_source_urls", {}).get("dept_function"), str)
+                   and not row.get("dept_function_zh")}
+        for item in department_functions["rows"]:
+            link = public_url(item["source_url"])
+            row = targets.pop((item["kt_id"], item["dept_name"], link), None)
+            rendered = display_value(item["translation"])
+            if (not row or digest(row["dept_function"].encode()) != item["function_sha256"]
+                    or not isinstance(rendered, str) or not re.search(r"[\u4e00-\u9fff]", rendered)):
+                raise ValueError("Department translation must match the original published mandate")
+            row["dept_function_zh"] = rendered
+            row["field_source_urls"]["dept_function_zh"] = link
     files = {}
     visible_tabs = Counter()
     for tab, name in FILES.items():
