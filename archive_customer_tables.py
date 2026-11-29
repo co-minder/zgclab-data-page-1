@@ -31,6 +31,8 @@ PUBLIC_RESEARCH_KIND = {"research_report": "研究报告", "research_article": "
                         "research_report_release": "研究报告发布"}
 CIVILIAN_ORGS = {1001210, 1001290, 1001190, 1002550}
 
+ORIGINAL_CHANNELS = {"reviewed_news": "舆情表", "reviewed_clue": "线索表", "reviewed_social": "社媒表"}
+
 
 def extension_tables(root, sums, scope, read_signed, public_url, supplemental):
     tables = {tab: {} for tab in FILES}
@@ -46,6 +48,13 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental):
     def observations(table):
         path = f"raw-observations/{table}.jsonl"
         return [json.loads(line) for line in read_signed(root, sums, path).splitlines()]
+
+    for row, channels in original_mapped_rows(root, sums, read_signed, supplemental or {}, "institution_activity", "T16"):
+        event = row["values"]
+        add("T16", row["kt_id"], event["source_url"], ("activity", event["source_url"], event["event_title"]),
+            entity=event["entity"], event_type=event["event_type"], event_title=event["event_title"],
+            event_date=event.get("event_date"), announcement_date=event.get("announcement_date"),
+            source_channel="、".join(channels))
 
     for obs in observations("statutory_registration_events"):
         d = obs["values"]
@@ -69,6 +78,25 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental):
                                   "paid_for_term_year": "任期年度已披露付款"}[d["payment_state"]],
                 program=d.get("disclosed_purpose"), counterparty=d["funding_agency"],
                 amount=d["disclosed_amount"], period=d["reporting_year"])
+
+    for batch, tab, fields, key_fields in (
+        ("original_financial", "T17", ("metric", "value", "unit", "period_end", "filing_type", "announcement_date", "period_kind"),
+         ("metric", "period_end", "period_kind")),
+        ("original_funding", "T18", ("transaction_kind", "program", "counterparty", "amount", "currency", "period", "announcement_date"),
+         ("transaction_kind", "program", "period")),
+        ("original_research", "T19", ("title", "output_type", "authors", "summary", "published_date", "publication_period"),
+         ("source_url",)),
+    ):
+        for row, channels in original_mapped_rows(root, sums, read_signed, supplemental or {}, batch, tab):
+            d = row["values"]
+            key = tuple(str(d.get(field, "")).rstrip("/") for field in key_fields)
+            if tab == "T17" and any(
+                    existing["kt_id"] == row["kt_id"] and existing.get("metric") == d["metric"]
+                    and existing.get("period_end") == d["period_end"] and existing.get("value") == d["value"]
+                    and existing.get("unit") == d["unit"] for existing in tables[tab].values()):
+                continue
+            add(tab, row["kt_id"], d["source_url"], key, source_channel="、".join(channels),
+                **{field:d[field] for field in fields if field in d})
 
     for row in (supplemental or {}).get("research", {}).get("rows", []):
         values = dict(row["values"])
@@ -163,6 +191,36 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental):
             add("T20", row["kt_id"], row["source_url"], tuple(d.values()), **d)
     return {tab: [row for _, row in sorted(data.items(), key=lambda item: (item[0][0], str(item[0][1:]))) ]
             for tab, data in tables.items()}
+
+
+def original_mapped_rows(root, sums, read_signed, supplement, batch, tab):
+    candidates = supplement.get(batch, {}).get("rows", [])
+    if not candidates:
+        return
+    names = {ref["dataset"] for row in candidates for ref in row["original_sources"]}
+    if not names <= ORIGINAL_CHANNELS.keys():
+        raise ValueError("Unknown original table for institution activity")
+    originals = {}
+    for name in names:
+        path = f"source-tables/{name}.csv"
+        csv_rows = csv.DictReader(io.StringIO(read_signed(root, sums, path).decode("utf-8-sig")))
+        originals[name] = {(int(row["ktid"]), row["source_id"]): row["url"] for row in csv_rows}
+    for row in candidates:
+        event = row["values"]
+        required = {"T16": ("entity", "event_title", "event_type"),
+                    "T17": ("metric", "value", "unit", "period_end", "filing_type"),
+                    "T18": ("transaction_kind", "program", "amount", "currency", "period"),
+                    "T19": ("title", "output_type")}
+        if (not row["original_sources"] or row.get("tab") != tab or not row.get("field_evidence")
+                or any(event.get(k) is None or event[k] == "" for k in (*required[tab], "source_url"))
+                or RESTRICTED.search(event.get("event_title") or event.get("title") or event.get("program") or "")):
+            raise ValueError("Published row must bind its expected public original fields")
+        channels = set()
+        for ref in row["original_sources"]:
+            if originals[ref["dataset"]].get((row["kt_id"], ref["source_id"])) != ref["url"]:
+                raise ValueError("Activity no longer matches its original table record")
+            channels.add(ORIGINAL_CHANNELS[ref["dataset"]])
+        yield row, sorted(channels)
 
 
 def read_supplement(path, checksum):

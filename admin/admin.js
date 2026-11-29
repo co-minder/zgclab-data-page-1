@@ -267,15 +267,20 @@
       columns: ["conference_name", "conference_type", "organization_roles", "topic", "start_date", "end_date", "location", "organizers", "participant_organizations", "participants", "source_url"]
     },
     {
-      code: "T16", label: "登记沿革", globalName: "ZGCLAB_INST_T16", file: "T16_registration_event.js",
+      code: "T16", label: "机构动态与沿革", globalName: "ZGCLAB_INST_T16", file: "T16_registration_event.js",
       fields: [
-        f("entity", "登记实体", "text", { required: true, width: 200 }),
-        f("event_type", "登记事项", "text", { width: 140 }),
-        f("jurisdiction", "登记辖区", "text", { width: 140 }),
+        f("entity", "机构主体", "text", { required: true, width: 200 }),
+        f("event_type", "事项类型", "text", { width: 145 }),
+        f("event_title", "动态标题", "textarea", { width: 340, rows: 3 }),
+        f("jurisdiction", "登记辖区", "text", { width: 130 }),
         f("event_date", "事项日期", "date", { width: 120 }),
-        f("registration_number", "登记编号", "text", { width: 155 })
+        f("announcement_date", "公告或报道日期", "date", { width: 145 }),
+        f("effective_date", "登记生效日", "date", { width: 120 }),
+        f("registration_number", "登记编号", "text", { width: 155 }),
+        f("source_channel", "原始资料类型", "text", { width: 135 })
       ],
-      columns: ["entity", "event_type", "jurisdiction", "event_date", "registration_number", "source_url"]
+      columns: ["entity", "event_type", "event_title", "event_date", "announcement_date", "effective_date",
+        "jurisdiction", "registration_number", "source_channel", "source_url"]
     },
     {
       code: "T17", label: "财务与机构规模", globalName: "ZGCLAB_INST_T17", file: "T17_financial_metric.js",
@@ -284,13 +289,16 @@
         f("value", "指标值", "text", { width: 135 }),
         f("unit", "单位", "text", { width: 100 }),
         f("period_end", "报告期末", "date", { width: 120 }),
+        f("period_kind", "报告期间口径", "text", { width: 145 }),
+        f("announcement_date", "财报发布日期", "date", { width: 145 }),
         f("filing_type", "申报类型", "text", { width: 150 }),
+        f("source_channel", "原始资料类型", "text", { width: 135 }),
         f("notice_day", "公告日", "date", { width: 120 }),
         f("reported_effective_day", "公告所列生效日", "date", { width: 150 }),
         f("notice_area", "公告地区", "text", { width: 145 }),
         f("notice_type", "公告所列变动类型", "text", { width: 175 })
       ],
-      columns: ["metric", "value", "unit", "period_end", "filing_type", "notice_day", "reported_effective_day", "notice_area", "notice_type", "source_url"]
+      columns: ["metric", "value", "unit", "period_end", "period_kind", "filing_type", "announcement_date", "notice_day", "reported_effective_day", "notice_area", "notice_type", "source_channel", "source_url"]
     },
     {
       code: "T18", label: "资助与合同明细", globalName: "ZGCLAB_INST_T18", file: "T18_funding_transaction.js",
@@ -300,9 +308,11 @@
         f("counterparty", "往来方", "text", { width: 170 }),
         f("amount", "金额", "text", { width: 130 }),
         f("currency", "币种", "text", { width: 85 }),
-        f("period", "期间", "text", { width: 130 })
+        f("source_channel", "原始资料类型", "text", { width: 135 }),
+        f("period", "期间", "text", { width: 130 }),
+        f("announcement_date", "披露日期", "date", { width: 120 })
       ],
-      columns: ["transaction_kind", "program", "counterparty", "amount", "currency", "period", "source_url"]
+      columns: ["transaction_kind", "program", "counterparty", "amount", "currency", "period", "announcement_date", "source_channel", "source_url"]
     },
     {
       code: "T19", label: "研究成果", globalName: "ZGCLAB_INST_T19", file: "T19_research_output.js",
@@ -312,9 +322,10 @@
         f("published_date", "发布日期", "date", { width: 120 }),
         f("publication_period", "发表年或月（原件）", "text", { width: 156 }),
         f("authors", "作者", "text", { width: 185 }),
+        f("source_channel", "原始资料类型", "text", { width: 135 }),
         f("summary", "摘要", "textarea", { width: 275, rows: 3 })
       ],
-      columns: ["title", "output_type", "published_date", "publication_period", "authors", "summary", "source_url"]
+      columns: ["title", "output_type", "published_date", "publication_period", "authors", "summary", "source_channel", "source_url"]
     },
     {
       code: "T20", label: "会议议程", globalName: "ZGCLAB_INST_T20", file: "T20_event_session.js",
@@ -1806,6 +1817,16 @@
             return rsiRow(esc(item.label), [rsiNumber(item.records), rsiNumber(item.institutions),
               esc(tab ? tab.label : item.tab)]);
           })));
+    }
+    var originalThree = Array.isArray(snapshot.original_three_mappings) ? snapshot.original_three_mappings : [];
+    if (originalThree.length) {
+      html += rsiSection("rsi-original-three", "原始三表填充结果",
+        rsiTable("舆情、线索、社媒到交付栏目", ["原始表", "填写栏目", "入表记录", "机构数"],
+          originalThree.map(function (item) {
+            var tab = TAB_BY_CODE[item.tab];
+            return rsiRow(esc(item.channel), [esc(tab ? tab.label : item.tab), rsiNumber(item.rows),
+              rsiNumber(item.institutions)]);
+          })), "同一记录使用多个原始表时，各来源分别计数。");
     }
     html += rsiSection("rsi-coverage", "当前覆盖", measures +
       rsiTable("各交付栏覆盖", coverageHeadings, tabRows),

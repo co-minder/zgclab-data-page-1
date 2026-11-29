@@ -1091,7 +1091,7 @@ def rsi_index(index, summary):
     }
     projection = {
         "institutions": institutions, "source_tables": source_tables,
-        **{name: summary[name] for name in ("rsi_progress", "source_field_lineage", "source_extensions") if name in summary},
+        **{name: summary[name] for name in ("rsi_progress", "source_field_lineage", "source_extensions", "original_three_mappings") if name in summary},
     }
     return (index.replace(roster, "window.ZGCLAB_RSI_INSTITUTIONS = ", 1)
             + "window.ZGCLAB_RSI_VERIFIED = " + literal(projection) + ";\n")
@@ -1735,6 +1735,17 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             visible_tabs[kid] += int(n > 0)
         files[f"{tab}_{name}.js"] = f"window.ZGCLAB_INST_{tab} = {literal(rows)};\n"
     summary["additional_tables"] = {tab: len(rows) for tab, rows in extra.items()}
+    original_three = []
+    for tab, rows in extra.items():
+        mapped = [row for row in rows if row.get("source_channel")]
+        for channel in ("舆情表", "线索表", "社媒表"):
+            matches = [row for row in mapped if channel in row["source_channel"].split("、")]
+            if matches:
+                original_three.append({"tab": tab, "channel": channel, "rows": len(matches),
+                                       "institutions": len({row["kt_id"] for row in matches})})
+    if original_three:
+        summary["original_three_mappings"] = original_three
+
     index_lines = []
     for line in index.splitlines():
         m = ENTRY.match(line)
