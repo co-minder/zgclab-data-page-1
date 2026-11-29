@@ -204,6 +204,13 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental):
             raise ValueError("Agenda fields must reflect explicitly scheduled session times")
         add("T20", row["kt_id"], d["source_url"], tuple(values.values()), **values,
             time_basis="主办方原定议程", source_channel="、".join(channels))
+    from archive_source_catalogs import audited_metrics, governance_events, repository_outputs
+    details = (("T16", governance_events((supplemental or {}).get("issuer_governance", {}))),
+               ("T17", audited_metrics((supplemental or {}).get("audited_financials", {}), tables["T17"].values())),
+               ("T19", repository_outputs((supplemental or {}).get("repository_catalog"), tables["T19"].values(), RESTRICTED)))
+    for tab, rows in details:
+        for kid, url, key, values in rows:
+            add(tab, kid, url, key, **values)
     return {tab: [row for _, row in sorted(data.items(), key=lambda item: (item[0][0], str(item[0][1:]))) ]
             for tab, data in tables.items()}
 

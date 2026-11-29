@@ -276,7 +276,7 @@
         f("jurisdiction", "登记辖区", "text", { width: 130 }),
         f("event_date", "事项日期", "date", { width: 120 }),
         f("announcement_date", "公告或报道日期", "date", { width: 145 }),
-        f("effective_date", "登记生效日", "date", { width: 120 }),
+        f("effective_date", "生效日", "date", { width: 120 }),
         f("registration_number", "登记编号", "text", { width: 155 }),
         f("source_channel", "原始资料类型", "text", { width: 135 })
       ],
@@ -290,7 +290,7 @@
         f("value", "指标值", "text", { width: 135 }),
         f("unit", "单位", "text", { width: 100 }),
         f("period_end", "报告期末", "date", { width: 120 }),
-        f("period_kind", "报告期间口径", "text", { width: 145 }),
+        f("period_kind", "报告期间口径", "text", { width: 145, valueLabels: {instant: "期末余额", duration: "期间累计"} }),
         f("announcement_date", "财报发布日期", "date", { width: 145 }),
         f("filing_type", "申报类型", "text", { width: 150 }),
         f("source_channel", "原始资料类型", "text", { width: 135 }),
@@ -854,6 +854,9 @@
     if (def.code === "T12" && T12_EXHIBIT_FIELDS[key]) return T12_EXHIBIT_FIELDS[key];
     if (def.code === "T08" && T08_PROGRAM_FIELDS[key]) return T08_PROGRAM_FIELDS[key];
     if (def.code === "T01" && T01_TRADEMARK_FIELDS[key]) return T01_TRADEMARK_FIELDS[key];
+    if (def.code === "T16" && T16_GOVERNANCE_FIELDS[key]) return T16_GOVERNANCE_FIELDS[key];
+    if (def.code === "T17" && T17_AUDIT_FIELDS[key]) return T17_AUDIT_FIELDS[key];
+    if (def.code === "T19" && T19_REPOSITORY_FIELDS[key]) return T19_REPOSITORY_FIELDS[key];
     if (def.code === "T11" && T11_SUBGRANT_FIELDS[key]) return T11_SUBGRANT_FIELDS[key];
     if (COMMON_FIELDS[key]) {
       if (key === "source_url" && def.sourceLabel) {
@@ -875,6 +878,23 @@
     cordis_project_period: f("cordis_project_period", "CORDIS 项目周期", "text", { width: 205 }),
     cordis_participation: f("cordis_participation", "报告记载的参与时点", "text", { width: 230 }),
     project_announced_day: f("project_announced_day", "公告日期", "date", { width: 112 })
+  };
+
+  var T16_GOVERNANCE_FIELDS = {
+    governance_filed_day: f("governance_filed_day", "申报日期", "date", {width: 115}),
+    governance_report_day: f("governance_report_day", "申报文件报告日期", "date", {width: 155}),
+    governance_form: f("governance_form", "申报表单", "text", {width: 110}),
+    governance_changes: f("governance_changes", "章程变更内容", "text", {width: 270})
+  };
+
+  var T17_AUDIT_FIELDS = {
+    audited_printed_amount: f("audited_printed_amount", "财报原列金额与单位", "text", { width: 185 }),
+    financial_statement_scope: f("financial_statement_scope", "财报科目适用范围", "text", { width: 235 })
+  };
+
+  var T19_REPOSITORY_FIELDS = {
+    doi: f("doi", "DOI", "text", { width: 185 }),
+    publication_venue: f("publication_venue", "发表载体", "text", { width: 225 })
   };
 
   var T01_TRADEMARK_FIELDS = {
@@ -913,7 +933,8 @@
 
   function supplementalFieldDefinitions(def) {
     return {T14: T14_ANNOUNCEMENT_FIELDS, T11: T11_SUBGRANT_FIELDS, T15: T15_HOST_FIELDS,
-      T13: T13_DISCLOSURE_FIELDS, T12: T12_EXHIBIT_FIELDS, T08: T08_PROGRAM_FIELDS, T01: T01_TRADEMARK_FIELDS}[def.code];
+      T13: T13_DISCLOSURE_FIELDS, T12: T12_EXHIBIT_FIELDS, T08: T08_PROGRAM_FIELDS, T01: T01_TRADEMARK_FIELDS,
+      T16: T16_GOVERNANCE_FIELDS, T17: T17_AUDIT_FIELDS, T19: T19_REPOSITORY_FIELDS}[def.code];
   }
 
   function detailColumns(def, verified, rows) {
@@ -1904,6 +1925,37 @@
             return rsiRow(esc(item.channel), [esc(tab ? tab.label : item.tab), rsiNumber(item.rows),
               rsiNumber(item.institutions)]);
           })), "同一记录使用多个原始表时，各来源分别计数。");
+    }
+    var fieldCoverage = snapshot.field_coverage || {};
+    var extraRoutes = [
+      ["T16", "舆情的公告标题和正文，线索的官网原链，社媒的机构动态",
+        "识别主体、事项类型、事项日期和公告日期",
+        "登记编号、生效日和申报日期取登记原件或法定申报"],
+      ["T17", "舆情的财报报道，线索的财报链接，社媒的财报发布帖",
+        "抽取指标、数值、单位和报告期，区分期末余额与期间累计",
+        "用审计财报、年报附表补原列单位和合并范围"],
+      ["T18", "舆情的授予报道，线索的资助或合同原链，社媒的授予公告",
+        "抽取双方、项目、金额、币种、期间和款项状态",
+        "用授予或付款披露补金额口径，区分获批和已付款"],
+      ["T19", "舆情的报告发布报道，线索的报告原链，社媒的作品发布帖",
+        "抽取作品名、作者、类型、摘要和发表日期精度",
+        "从成果库、出版页补 DOI、正式发表时间和载体"],
+      ["T20", "舆情的活动报道，线索的议程原链，社媒的活动或分场帖",
+        "一场会议拆出多条分场，分别填名称、日期和起止时间",
+        "用主办方活动页或议程 PDF 补具体排期"]
+    ].filter(function (route) {
+      return Number.isInteger((fieldCoverage[route[0]] || {}).original_linked_rows);
+    });
+    if (extraRoutes.length) {
+      html += rsiSection("rsi-original-five-design", "原始三表如何生成新增五表",
+        rsiTable("新增五表的取数规则", ["交付表", "三表入口", "自动提取字段", "原件补采", "三表带动入表", "合计入表"],
+          extraRoutes.map(function (route) {
+            var counts = fieldCoverage[route[0]];
+            return rsiRow(esc(route[0] + " " + TAB_BY_CODE[route[0]].label), [
+              esc(route[1]), esc(route[2]), esc(route[3]), rsiNumber(counts.original_linked_rows), rsiNumber(counts.rows)
+            ]);
+          })),
+        "标题和正文用于识别事项，原始链接用于回溯。三表带动入表包含沿线索取得正式原件后生成的记录，每条只计一次。");
     }
     html += rsiSection("rsi-coverage", "当前覆盖", measures +
       rsiTable("各交付栏覆盖", coverageHeadings, tabRows),

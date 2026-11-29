@@ -1940,6 +1940,8 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("professional_bios", "官方职业履历与任职名录", "T07", "rows"),
         ("cordis_partnerships", "欧盟项目终期报告", "T14", "rows"),
         ("historical_trademark_profiles", "美国商标历史文献中的组织信息", "T01", "rows"),
+        ("audited_financials", "非营利机构审计财报与公立大学校区分表", "T17", "rows"),
+        ("issuer_governance", "发行人章程变更法定申报", "T16", "rows"),
     ):
         group = supplement.get(name)
         if group is None:
@@ -1965,6 +1967,10 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         rows = programs["rows"] + programs["program_guidance"]
         source_extensions.append({"label": "官网项目招募与资格指南", "tab": "T08", "records": len(rows),
                                   "institutions": len({item["kt_id"] for item in rows})})
+    if repository := supplement.get("repository_catalog"):
+        records = repository["records"]
+        source_extensions.append({"label": "机构成果库与研究成果官方目录", "tab": "T19", "records": len(records),
+                                  "institutions": len({item["fields"]["kt_id"] for item in records})})
     if source_extensions:
         summary["source_extensions"] = source_extensions
     translations = {}
@@ -2022,6 +2028,10 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         counts = Counter(field for row in rows for field, value in row.items()
                          if field not in metadata_fields and populated_business_field(value))
         coverage_by_field[tab] = {"rows": len(rows), "fields": dict(sorted(counts.items()))}
+        if tab in EXTRA_FILES:
+            coverage_by_field[tab]["original_linked_rows"] = sum(
+                bool({"舆情表", "线索表", "社媒表"}.intersection(row.get("source_channel", "").split("、")))
+                for row in rows)
     summary["field_coverage"] = coverage_by_field
     original_three = []
     for tab, rows in {**published, **extra}.items():

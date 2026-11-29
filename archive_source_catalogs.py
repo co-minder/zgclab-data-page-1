@@ -1,0 +1,132 @@
+"""Translate scoped audit and publication evidence into customer tables."""
+
+from datetime import date
+import re
+from urllib.parse import urlsplit
+
+from archive_public_source_additions import evidence_url
+
+
+def audited_metrics(group, existing):
+    seen = {(r["kt_id"], r["metric"], r.get("period_end"), r.get("period_kind")) for r in existing}
+    for row in group.get("rows", ()):
+        kid, values, source = int(row["kt_id"]), row["values"], row["source_fields"]
+        evidence = row["field_evidence"]
+        day, kind, scale = values["period_end"], values["period_kind"], source["printed_scale"]
+        raw = source["raw_amount"]
+        key = (kid, values["metric"], day, kind)
+        required = {"metric", "value", "unit", "period_end", "filing_type", "period_kind", "source_url"}
+        if (row["tab"] != "T17" or values.keys() != required or evidence.keys() != required
+                or values["unit"] != "USD" or type(values["value"]) is not int or type(scale) is not int
+                or scale not in {1, 1000} or scale != source["amount_precision_usd"]
+                or kind not in {"instant", "duration"} or kind != source["target_period_semantics"]
+                or date.fromisoformat(day).isoformat() != day or key in seen
+                or not re.fullmatch(r"(?:[0-9,]+|\([0-9,]+\))", raw) or not source["entity_scope"]):
+            raise ValueError("Audit metric must preserve a distinct report period, scope and original unit")
+        number = int(raw.strip("()").replace(",", "")) * (-1 if raw.startswith("(") else 1)
+        if number * scale != values["value"]:
+            raise ValueError("Audit printed amount and display unit do not agree")
+        links = {}
+        for field, refs in evidence.items():
+            if not refs:
+                raise ValueError("Audit fact needs field-level evidence")
+            for ref in refs:
+                evidence_url(ref)
+            receipt = next((ref for ref in refs if ref.get("source_url") == values["source_url"]
+                            and type(ref.get("page")) is int and ref["page"] > 0), None)
+            if receipt is None and field != "source_url":
+                raise ValueError(f"Audit field {field} needs a PDF page")
+            links[field] = f"{values['source_url']}#page={receipt['page']}" if receipt else values["source_url"]
+        links.update(audited_printed_amount=links["value"], financial_statement_scope=links["metric"])
+        seen.add(key)
+        yield kid, values["source_url"], key[1:], {
+            **{k: v for k, v in values.items() if k != "source_url"},
+            "audited_printed_amount": f"{raw}{' 千美元' if scale == 1000 else ' 美元'}",
+            "financial_statement_scope": source["entity_scope"],
+            "source_channel": "独立审计财报",
+            "field_source_urls": links,
+        }
+
+
+def repository_outputs(group, existing, restricted):
+    if not group:
+        return
+    if group["schema"] != "zgclab.t19-repository-catalog-pilot.v1" or group["baseline"]["rows"] != len(existing):
+        raise ValueError("Research observations must match the catalog baseline")
+    def title_key(title):
+        return re.sub(r"\W+", "", title.casefold())
+
+    titles = {(r["kt_id"], title_key(r["title"])) for r in existing}
+    urls = {(r["kt_id"], r["source_url"].rstrip("/")) for r in existing}
+    dois = {(r["kt_id"], r["doi"].casefold()) for r in existing if r.get("doi")}
+    for row in group["records"]:
+        data, source, evidence = row["fields"], row["source"], row["field_evidence"]
+        kid, url, title = int(data["kt_id"]), data["source_url"], data["title"]
+        parsed = urlsplit(url)
+        title_identity, url_identity = (kid, title_key(title)), (kid, url.rstrip("/"))
+        if (parsed.scheme != "https" or parsed.hostname not in {"arch.astate.edu", "research.ibm.com"}
+                or source["url"] != url or not re.fullmatch(r"[a-f0-9]{64}", source["sha256"])
+                or not evidence.get("title") or not evidence.get("authors") or not (evidence.get("affiliation") or evidence.get("institution_affiliation_pointers"))
+                or not evidence.get("abstract") or title_identity in titles or url_identity in urls
+                or not title or restricted.search(title)):
+            raise ValueError("Repository result requires distinct title and original affiliation evidence")
+        precision, period, day = data["date_precision"], data.get("publication_period"), data.get("published_date")
+        if precision == "day":
+            if period or date.fromisoformat(day).isoformat() != day or not evidence.get("published_date"):
+                raise ValueError("Repository publication day needs exact source precision")
+        elif day or not evidence.get("publication_period") or not (
+                (precision == "year" and re.fullmatch(r"\d{4}", period or ""))
+                or (precision == "month" and re.fullmatch(r"\d{4}-(?:0[1-9]|1[0-2])", period or ""))):
+            raise ValueError("Repository publication period must preserve year or month precision")
+        summary = data["abstract_excerpt"]
+        if not summary or len(summary.split()) > 25 or not data["authors"]:
+            raise ValueError("Research display requires a bounded original abstract excerpt and author")
+        output = {k: data[k] for k in ("title", "output_type", "authors", "publication_venue", "source_channel")}
+        links = {"title": url, "authors": url, "summary": url, "publication_venue": url,
+                 "published_date" if day else "publication_period": url}
+        if doi := data.get("doi"):
+            doi_key = (kid, doi.casefold())
+            if doi_key in dois or not re.fullmatch(r"10\.\d{4,9}/[A-Za-z0-9;()/_.:-]+", doi):
+                raise ValueError("Research DOI is a duplicate or malformed")
+            dois.add(doi_key)
+            output["doi"] = doi
+            links["doi"] = f"https://doi.org/{doi}"
+        output.update(published_date=day, publication_period=period, summary=summary, field_source_urls=links)
+        titles.add(title_identity)
+        urls.add(url_identity)
+        yield kid, url, (url_identity[1],), output
+
+
+def governance_events(group):
+    for row in group.get("rows", ()):
+        data, receipts = row["fields"], row["field_evidence"]
+        url = data["source_url"]
+        day, filed = data["event_date"], data["filing_date"]
+        accession = data["accession_number"]
+        required = {"event_date", "filing_date", "filing_form", "filing_report_date", "accession_number",
+                    "legal_entity_name", "governance_changes", "effective_date_basis", "source_url"}
+        if (row["tab"] != "T16" or data["event_type"] != "corporate_bylaw_amendment"
+                or not required <= data.keys() or not required <= receipts.keys()
+                or any(not receipts[name] for name in required)
+                or not re.fullmatch(r"\d{10}-\d{2}-\d{6}", accession)
+                or data["filing_form"] not in {"8-K", "10-Q", "10-K"}
+                or any(date.fromisoformat(value).isoformat() != value
+                       for value in (day, filed, data["filing_report_date"]))
+                or urlsplit(url).hostname not in {"www.intc.com", "www.ibm.com"}
+                or not re.fullmatch(r"[a-f0-9]{64}", row["source_sha256"])):
+            raise ValueError("Governance event must preserve the issuer filing and its distinct dates")
+        yield int(row["ktid"]), url, ("issuer_bylaws", accession), {
+            "entity": data["legal_entity_name"],
+            "event_type": "内部章程修订",
+            "event_title": "章程修订",
+            "event_date": day,
+            "effective_date": day,
+            "governance_filed_day": filed,
+            "governance_report_day": data["filing_report_date"],
+            "governance_form": data["filing_form"],
+            "governance_changes": data["governance_changes"],
+            "source_channel": "发行人法定申报文件",
+            "field_source_urls": {name: url for name in (
+                "entity", "event_title", "event_date", "effective_date", "governance_filed_day",
+                "governance_report_day", "governance_form", "governance_changes")},
+        }
