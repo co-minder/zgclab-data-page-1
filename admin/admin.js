@@ -858,6 +858,7 @@
     if (def.code === "T17" && T17_AUDIT_FIELDS[key]) return T17_AUDIT_FIELDS[key];
     if (def.code === "T18" && T18_DISCLOSURE_FIELDS[key]) return T18_DISCLOSURE_FIELDS[key];
     if (def.code === "T19" && T19_REPOSITORY_FIELDS[key]) return T19_REPOSITORY_FIELDS[key];
+    if (def.code === "T20" && T20_SESSION_FIELDS[key]) return T20_SESSION_FIELDS[key];
     if (def.code === "T10" && T10_PROXY_FIELDS[key]) return T10_PROXY_FIELDS[key];
     if (def.code === "T11" && T11_SUBGRANT_FIELDS[key]) return T11_SUBGRANT_FIELDS[key];
     if (key === "source_document_dates") return RISK_DATE_FIELDS[key];
@@ -901,6 +902,7 @@
   };
 
   var T18_DISCLOSURE_FIELDS = {
+    recipient: f("recipient", "资金接收方", "text", {width: 185}),
     funding_amount_basis: f("funding_amount_basis", "金额口径", "text", {width: 180}),
     funding_transaction_id: f("funding_transaction_id", "公开明细编号", "text", {width: 165}),
     funding_prime_id: f("funding_prime_id", "联邦主奖编号", "text", {width: 165}),
@@ -915,8 +917,13 @@
   };
 
   var T19_REPOSITORY_FIELDS = {
+    updated_date: f("updated_date", "原件更新日期", "date", {width: 140}),
     doi: f("doi", "DOI", "text", { width: 185 }),
     publication_venue: f("publication_venue", "发表载体", "text", { width: 225 })
+  };
+
+  var T20_SESSION_FIELDS = {
+    session_timezone: f("session_timezone", "原件时区", "text", {width: 175})
   };
 
   var T01_PROFILE_FIELDS = {
@@ -998,7 +1005,7 @@
     if (["T02", "T03", "T04", "T05"].indexOf(def.code) >= 0) return RISK_DATE_FIELDS;
     return {T14: T14_ANNOUNCEMENT_FIELDS, T11: T11_SUBGRANT_FIELDS, T15: T15_HOST_FIELDS,
       T13: T13_DISCLOSURE_FIELDS, T12: T12_EXHIBIT_FIELDS, T10: T10_PROXY_FIELDS, T08: T08_PROGRAM_FIELDS, T01: T01_PROFILE_FIELDS,
-      T16: T16_GOVERNANCE_FIELDS, T17: T17_AUDIT_FIELDS, T18: T18_DISCLOSURE_FIELDS, T19: T19_REPOSITORY_FIELDS}[def.code];
+      T16: T16_GOVERNANCE_FIELDS, T17: T17_AUDIT_FIELDS, T18: T18_DISCLOSURE_FIELDS, T19: T19_REPOSITORY_FIELDS, T20: T20_SESSION_FIELDS}[def.code];
   }
 
   function detailColumns(def, verified, rows) {

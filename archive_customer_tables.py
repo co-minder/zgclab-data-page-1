@@ -2,6 +2,7 @@
 import csv
 from datetime import date as calendar_date
 from hashlib import sha256
+from zoneinfo import ZoneInfo
 import io
 import json
 import re
@@ -83,7 +84,7 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental, *
     for batch, tab, fields, key_fields in (
         ("original_financial", "T17", ("metric", "value", "unit", "period_end", "filing_type", "announcement_date", "period_kind"),
          ("metric", "period_end", "period_kind")),
-        ("original_funding", "T18", ("transaction_kind", "program", "counterparty", "amount", "currency", "period", "announcement_date"),
+        ("original_funding", "T18", ("transaction_kind", "program", "counterparty", "recipient", "amount", "currency", "period", "announcement_date"),
          ("transaction_kind", "program", "period")),
         ("original_research", "T19", ("title", "output_type", "authors", "summary", "published_date", "publication_period"),
          ("source_url",)),
@@ -212,6 +213,12 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental, *
     for tab, rows in details:
         for kid, url, key, values in rows:
             add(tab, kid, url, key, **values)
+    for kid, url, values in civic_research_rows((supplemental or {}).get("civic_research", {}), public_url):
+        add("T19", kid, url, (url.rstrip("/"),), **values)
+    for group in ("issuer_agenda", "issuer_session_transcripts"):
+        for kid, url, values in official_session_rows((supplemental or {}).get(group, {}), public_url):
+            add("T20", kid, url, tuple(values[k] for k in ("event_name", "session_name", "session_date", "start_time")), **values)
+
     for kid, url, key, values in sec_annual_metrics(
         (supplemental or {}).get("sec_annual"), tables["T17"].values(), METRICS
     ):
@@ -222,6 +229,55 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental, *
         add("T18", kid, source, ("official_funding", index), **details)
     return {tab: [row for _, row in sorted(data.items(), key=lambda item: (item[0][0], str(item[0][1:]))) ]
             for tab, data in tables.items()}
+
+
+
+def civic_research_rows(group, public_url):
+    if group and group.get("schema") != "zgclab.archive-civic-t19-native-pilot.v1":
+        raise ValueError("Unsupported civic research source format")
+    for row in group.get("rows", []):
+        values = dict(row["values"])
+        evidence = row["field_evidence"]
+        url = values.pop("source_url")
+        dates = {"published_date", "updated_date"}.intersection(values)
+        if (row["_target_tab"] != "T19" or row["table"] != "research_publications"
+                or url != row["source_url"] or not public_url(url)
+                or not {"title", "output_type", "summary"} <= values.keys()
+                or not values.keys() <= {"title", "output_type", "summary", "authors", "published_date", "updated_date"}
+                or not values.keys() <= evidence.keys()
+                or RESTRICTED.search(values["title"])):
+            raise ValueError("Civic publication fields do not match their source observations")
+        for key in dates:
+            label = {"published_date": "Published", "updated_date": "Updated"}[key]
+            if evidence[key]["label"]["quote"] != label or calendar_date.fromisoformat(values[key]).isoformat() != values[key]:
+                raise ValueError("Civic publication date must retain the publisher's date label")
+        values["field_source_urls"] = {key: url for key in values}
+        yield int(row["ktid"]), url, values
+
+
+def official_session_rows(group, public_url):
+    if group and group.get("schema") != "official_event_session_custody/v1":
+        raise ValueError("Unsupported official session source format")
+    sources = {(src["sha256"], src["url"]) for src in group.get("sources", [])}
+    required = {"event_name", "session_name", "session_date", "start_time", "session_timezone", "time_basis"}
+    clock = re.compile(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]")
+    for row in group.get("rows", []):
+        values = {key: value for key, value in row["values"].items() if value is not None}
+        url = values.pop("source_url")
+        evidence = row["field_evidence"]
+        if (row["tab"] != "T20" or not public_url(url) or not required <= values.keys()
+                or not values.keys() <= required | {"end_time"} or not values.keys() <= evidence.keys()
+                or any(not public_url(ref["source_url"]) or (ref["source_sha256"], ref["source_url"]) not in sources
+                       or not ref["pointer"] for ref in evidence.values())
+                or RESTRICTED.search(values["session_name"])
+                or calendar_date.fromisoformat(values["session_date"]).isoformat() != values["session_date"]
+                or not clock.fullmatch(values["start_time"])
+                or ("end_time" in values and (not clock.fullmatch(values["end_time"])
+                                               or values["end_time"] <= values["start_time"]))):
+            raise ValueError("Official session must retain the source clock and field references")
+        ZoneInfo(values["session_timezone"])
+        values["field_source_urls"] = {key: evidence[key]["source_url"] for key in values}
+        yield int(row["kt_id"]), url, values
 
 
 def original_mapped_rows(root, sums, read_signed, supplement, batch, tab):
