@@ -1990,7 +1990,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("audited_financials", "非营利机构审计财报与公立大学校区分表", "T17", "rows"),
         ("sec_annual", "SEC 历年 10-K 财务指标", "T17", "rows"),
         ("issuer_governance", "发行人章程变更法定申报", "T16", "rows"),
-        ("academic_units", "大学官方院系与服务单位目录", "T06", "rows"),
+
     ):
         group = supplement.get(name)
         if group is None:
@@ -2053,6 +2053,11 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         source_extensions.append({"label": "主办方官网活动议程与列名", "tab": "T15",
                                   "records": len(agenda["rows"]),
                                   "institutions": len({row["kt_id"] for row in agenda["rows"]})})
+    retained_job_content = supplement.get("retained_job_content")
+    if retained_job_content:
+        rows = retained_job_content["rows"]
+        source_extensions.append({"label": "雇主原件中的岗位职责", "tab": "T08", "records": len(rows),
+                                  "institutions": len({row["ktid"] for row in rows})})
     retained_recruitment = supplement.get("retained_recruitment_fields")
     if retained_recruitment:
         rows = retained_recruitment["rows"]
@@ -2094,12 +2099,19 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         rows = founding["rows"]
         source_extensions.append({"label": "机构沿革与成立原件", "tab": "T01", "records": len(rows),
                                   "institutions": len({row["kt_id"] for row in rows})})
+    unit_batches = [supplement.get("academic_units"), *supplement.get("academic_unit_catalogs", [])]
+    unit_rows = [row for batch in unit_batches if batch for row in batch["rows"]]
+    if unit_rows:
+        ids = {int(row["kt_id"]) for row in unit_rows}
+        if not ids <= approved_scope:
+            raise ValueError("Academic unit directory exceeds the archive scope")
+        source_extensions.append({"label": "大学官方院系与服务单位目录", "tab": "T06",
+                                  "records": len(unit_rows), "institutions": len(ids)})
     if source_extensions:
         summary["source_extensions"] = source_extensions
     from archive_academic_units import academic_units
-    append_public(published, cells, "T06", academic_units(
-        supplement.get("academic_units"), approved_scope, published["T06"], public_url
-    ))
+    for batch in unit_batches:
+        append_public(published, cells, "T06", academic_units(batch, approved_scope, published["T06"], public_url))
     translations = {}
     for item in supplement.get("department_translations", {}).get("cases", []):
         if item["verdict"] != "supported" or item["eligibility"] != "english_display_candidate":
@@ -2166,6 +2178,9 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         if tab == "T08" and retained_recruitment:
             basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
             fill_retained_recruitment(published[tab], retained_recruitment, digest(basis.encode()))
+        if tab == "T08" and retained_job_content:
+            basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
+            fill_retained_recruitment(published[tab], retained_job_content, digest(basis.encode()), allowed_fields={"job_content"})
         if tab == "T13" and fund_factsheet_fields:
             basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
             fill_fund_factsheets(published[tab], fund_factsheet_fields, digest(basis.encode()))

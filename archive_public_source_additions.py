@@ -500,7 +500,7 @@ def cordis_partnerships(group, approved, existing, baseline_sha):
         yield record
 
 
-def fill_retained_recruitment(existing, group, baseline_sha):
+def fill_retained_recruitment(existing, group, baseline_sha, *, allowed_fields=frozenset({"job_requirement", "location"})):
     """Fill the exact retained posting variant, preserving employer date and qualification language."""
     if group["baseline_sha256"] != baseline_sha:
         raise ValueError("Retained recruitment fields require their exact published baseline")
@@ -517,7 +517,7 @@ def fill_retained_recruitment(existing, group, baseline_sha):
         values, evidence = item["patch"], item["field_evidence"]
         if (item["tab"] != "T08" or key in used or len(indexed[key]) != 1
                 or not values or values.keys() != evidence.keys()
-                or not values.keys() <= {"job_requirement", "location"}):
+                or not values.keys() <= allowed_fields):
             raise ValueError("Recruitment fields need a unique posting variant and specific missing fields")
         row, = indexed[key]
         for field, value in values.items():

@@ -318,6 +318,11 @@ def apply_research_abstracts(rows, group, public_url):
             raise ValueError("Publisher abstract does not bind to the existing research work")
         row["summary"] = excerpt
         row.setdefault("field_source_urls", {})["summary"] = source
+        if basis := receipt.get("summary_basis"):
+            if basis not in {"出版方摘要节选", "出版方正文节选", "论文开篇节选（OCR）"}:
+                raise ValueError("Unexpected research summary source label")
+            row["summary_basis"] = basis
+            row["field_source_urls"]["summary_basis"] = source
 
 
 def apply_research_translations(rows, group):

@@ -917,6 +917,7 @@
   };
 
   var T19_REPOSITORY_FIELDS = {
+    summary_basis: f("summary_basis", "摘要来源口径", "text", {width: 175}),
     publisher_date: f("publisher_date", "原件页首日期", "date", {width: 140}),
     summary_zh: f("summary_zh", "原摘要中文译文", "textarea", {width: 275, rows: 3}),
     updated_date: f("updated_date", "原件更新日期", "date", {width: 140}),
