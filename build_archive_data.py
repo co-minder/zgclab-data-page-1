@@ -324,6 +324,8 @@ REGULATORY_EVENTS = {
 REGULATORY_CONTEXT_ONLY = {
     ("issuer_reported_court_approved_civil_settlement", "issuer_reported_historical_civil_settlement_wave42"),
     ("regulator_preliminary_coordination_report", "edpb_reported_openai_historical_controls_wave49"),
+    ("agency_proposed_consent_public_comment", "official_regulatory_event"),
+    ("court_reported_prior_party_dismissal", "official_regulatory_event"),
 }
 REGULATORY_DISPLAY_FIELDS = (
     "issuer", "subject_legal_name", "case_id", "operative_section", "merits_status",
