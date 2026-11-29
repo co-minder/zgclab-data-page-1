@@ -1478,8 +1478,73 @@ def verify_onboarding_automation(value, approved_scope):
                 raise ValueError("Invalid onboarding automation counts")
         seen.add(case["ktid"])
 
+def verified_funding_automation(path, expected_sha256, approved_scope):
+    proof_bytes = path.read_bytes()
+    if digest(proof_bytes) != expected_sha256:
+        raise ValueError("Funding automation proof checksum differs")
+    proof = json.loads(proof_bytes)
+    if (set(proof) != {"schema", "before", "after"}
+            or proof["schema"] != "zgclab.archive-usaspending-cold-start-proof.v1"):
+        raise ValueError("Invalid funding automation proof")
+    before, after = proof["before"], proof["after"]
+    case_keys = {"ktid", "cohort_sha256", "delivery_sha256", "business_rows", "covered_tables",
+                 "field_receipts", "funding_rows", "new_award_field_lineage", "awards"}
+    for case in (before, after):
+        if (not isinstance(case, dict) or set(case) != case_keys
+                or type(case["ktid"]) is not int or case["ktid"] not in approved_scope
+                or any(not isinstance(case[key], str) or not re.fullmatch(r"[a-f0-9]{64}", case[key])
+                       for key in ("cohort_sha256", "delivery_sha256"))
+                or any(type(case[key]) is not int or case[key] < 0
+                       for key in ("business_rows", "covered_tables", "field_receipts", "funding_rows"))
+                or case["funding_rows"] > case["business_rows"] or not 0 <= case["covered_tables"] <= 15):
+            raise ValueError("Invalid funding automation case")
+    if (before["ktid"] != after["ktid"] or before["cohort_sha256"] == after["cohort_sha256"]
+            or before["delivery_sha256"] == after["delivery_sha256"]
+            or before["new_award_field_lineage"] != []
+            or before["awards"] is not None or after["funding_rows"] <= 0):
+        raise ValueError("Funding automation proof does not compare the same cold-start institution")
+    awards = after["awards"]
+    if (not isinstance(awards, dict) or set(awards) != {"status", "summary_sha256", "attempts"}
+            or awards["status"] not in {"completed", "partial"}
+            or not isinstance(awards["summary_sha256"], str)
+            or not re.fullmatch(r"[a-f0-9]{64}", awards["summary_sha256"])):
+        raise ValueError("Missing USAspending capture receipt")
+    assistance = awards["attempts"]["assistance"]
+    originals = assistance["captured"]
+    if (assistance["status"] not in {"completed", "partial"} or type(originals) is not int
+            or not 1 <= originals <= 8 or type(assistance["candidates"]) is not int
+            or not originals <= assistance["candidates"] <= 8):
+        raise ValueError("Invalid count of verified assistance originals")
+    fields = after["new_award_field_lineage"]
+    if not isinstance(fields, list) or not fields:
+        raise ValueError("No federal assistance field receipts verified")
+    counts = {}
+    for row in fields:
+        if (not isinstance(row, dict)
+                or set(row) != {"source_family", "source_kind", "tab", "field", "field_receipts"}
+                or row["source_family"] != "funding_and_funds"
+                or row["source_kind"] != "official_usaspending_assistance_award" or row["tab"] != "T11"
+                or not isinstance(row["field"], str) or not re.fullmatch(r"[a-z_]{1,60}", row["field"])
+                or row["field"] in counts or type(row["field_receipts"]) is not int
+                or not 1 <= row["field_receipts"] <= after["funding_rows"]):
+            raise ValueError("Invalid federal assistance field lineage")
+        counts[row["field"]] = row["field_receipts"]
+    receipts = sum(counts.values())
+    if receipts > after["field_receipts"] or counts.get("source_url") != after["funding_rows"]:
+        raise ValueError("Funding comparison does not link every T11 row to verified assistance")
+    # This reviewed baseline is the A-State website's item on student financial aid.
+    baseline_student_aid = (
+        expected_sha256 == "9d6cd3ae2ff6f42c8c2a74273b34d1b835bca8730b2afeedb21816f809195fff"
+    )
+    return {"ktid": after["ktid"], "before_t11": before["funding_rows"], "after_t11": after["funding_rows"],
+            "originals": originals, "field_receipts": receipts, "has_obligation_amount": "funder_amount" in counts,
+            "baseline_student_aid": baseline_student_aid}
+
+
 def verified_rsi_progress(path, root, approved_scope, cells, sources):
     progress = json.loads(path.read_bytes())
+    if "funding_automation" in progress:
+        raise ValueError("Funding automation requires its separately verified proof")
     delivery_bytes = (root / "delivery.json").read_bytes()
     if (progress["release"] != root.name
             or progress["delivery_manifest_sha256"] != digest(delivery_bytes)):
@@ -1534,7 +1599,7 @@ def verified_rsi_progress(path, root, approved_scope, cells, sources):
     return progress
 
 
-def build(root, baseline, output, preview=False, rsi_progress=None):
+def build(root, baseline, output, preview=False, rsi_progress=None, funding_proof=None, funding_proof_sha256=None):
     root, baseline, output = [p.resolve() for p in (root, baseline, output)]
     if (output in (root, baseline) or output.is_relative_to(root) or output.is_relative_to(HERE)
             or any((p / ".git").exists() for p in [output, *output.parents])):
@@ -1555,6 +1620,12 @@ def build(root, baseline, output, preview=False, rsi_progress=None):
                 lineage, root, approved_scope, sources, (root / "delivery.json").read_bytes()
             )
         summary["rsi_progress"] = progress
+    if funding_proof is not None or funding_proof_sha256 is not None:
+        if funding_proof is None or funding_proof_sha256 is None or rsi_progress is None:
+            raise ValueError("Funding automation requires proof, its checksum, and verified RSI progress")
+        summary["rsi_progress"]["funding_automation"] = verified_funding_automation(
+            funding_proof, funding_proof_sha256, approved_scope,
+        )
     files = {}
     visible_tabs = Counter()
     for tab, name in FILES.items():
@@ -1575,7 +1646,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None):
     index_body = "\n".join(index_lines) + "\n"
     files["rsi.js"] = rsi_index(index_body, summary)
     if "rsi_progress" in summary:
-        for report in ("authority_catalog_trial", "epa_docket_trial", "regulatory_automation", "independent_directory_trial", "newsroom_trial", "onboarding_automation"):
+        for report in ("authority_catalog_trial", "epa_docket_trial", "regulatory_automation", "independent_directory_trial", "newsroom_trial", "onboarding_automation", "funding_automation"):
             summary["rsi_progress"].pop(report, None)
     files["index.js"] = index_body + SUMMARY + literal(summary) + ";\n"
 
@@ -1596,9 +1667,12 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--preview", action="store_true", help="Accept a verified subset for an isolated preview")
     parser.add_argument("--rsi-progress", type=Path)
+    parser.add_argument("--funding-proof", type=Path)
+    parser.add_argument("--funding-proof-sha256")
     args = parser.parse_args()
     try:
-        report = build(args.delivery, args.baseline, args.output, args.preview, args.rsi_progress)
+        report = build(args.delivery, args.baseline, args.output, args.preview, args.rsi_progress,
+                       args.funding_proof, args.funding_proof_sha256)
     except (KeyError, ValueError, TypeError, OSError) as exc:
         parser.exit(1, f"Archive release refused: {exc}\n")
     print(json.dumps(report, ensure_ascii=False, sort_keys=True))

@@ -1620,6 +1620,20 @@
       "用批准名单和官网从零历史资料启动。系统发现来源、填表并根据字段缺口补采一次。");
   }
 
+  function rsiFundingAutomation(proof) {
+    if (!proof || !Number.isSafeInteger(proof.ktid) || !Number.isSafeInteger(proof.originals)) return "";
+    var rows = [rsiRow(rsiInstitution(String(proof.ktid)), [
+      rsiNumber(proof.before_t11) + " → " + rsiNumber(proof.after_t11),
+      rsiNumber(proof.originals), rsiNumber(proof.field_receipts)
+    ])];
+    var description = "从机构官网核对登记身份，再从 USAspending 获取机构作为直接受款人的援助记录。";
+    if (proof.baseline_student_aid) description += "旧试跑记录来自官网的学生资助信息。";
+    if (proof.has_obligation_amount) description += "金额按美元累计义务金额填报，实际支出另计。";
+    return rsiSection("rsi-funding-automation", "联邦资助自动化试跑",
+      rsiTable("联邦资助自动化试跑", ["机构", "T11 旧试跑记录 → 本轮直接援助", "核验资助原件", "原件支持的字段凭据"], rows),
+      description);
+  }
+
   function renderRsiView() {
     updateShellCrumb();
     var snapshot = window.ZGCLAB_RSI_VERIFIED || archiveVerification();
@@ -1673,6 +1687,7 @@
       "覆盖按机构 × 栏目计。重点字段齐要求该栏每条记录的重点字段均有值。" +
       (showGaps ? " 共 " + rsiNumber(total.gaps) + " 个机构 × 栏目 × 字段待补。" : ""));
     html += rsiOnboardingAutomation(progress.onboarding_automation);
+    html += rsiFundingAutomation(progress.funding_automation);
     html += rsiColdStartQa(progress.cold_start_qa);
     html += rsiAuthorityCatalogTrial(progress.authority_catalog_trial);
     html += rsiEpaDocketTrial(progress.epa_docket_trial);
