@@ -1176,8 +1176,10 @@ def federal_subgrant_rows(group, approved_scope):
     return [row for _, _, row in projected.values()]
 
 
-def read_delivery(root, preview, updates=(), subgrants=None):
-    manifest = json.loads((root / "delivery.json").read_bytes())
+def read_delivery(root, preview, updates=(), subgrants=None, host_schedules=None):
+    from archive_host_calendar import host_calendar
+    delivery_bytes = (root / "delivery.json").read_bytes()
+    manifest = json.loads(delivery_bytes)
     sums = manifest["files"]
     delivery = json.loads(authenticated_file(root, sums, "accepted.json"))
     coverage = json.loads(authenticated_file(root, sums, "coverage.json"))
@@ -1203,6 +1205,7 @@ def read_delivery(root, preview, updates=(), subgrants=None):
     funders = funding_source_receipts(receipts)
     announcements = partnership_announcements(root, sums, receipts)
     overlay, new_funders = original_field_updates(root, sums, approved_scope, delivery, updates)
+    calendar = host_calendar(delivery, host_schedules, digest(delivery_bytes))
     for row in delivery:
         kid, tab = row["ktid"], row["tab"]
         key = f"{kid}/{tab}"
@@ -1246,14 +1249,18 @@ def read_delivery(root, preview, updates=(), subgrants=None):
                     projection[field] = display_value(value)
                 projection.setdefault("field_source_urls", {}).update(links)
                 projection["source_channel"] = "、".join(channels)
+            if schedule := calendar.pop(id(row), None):
+                values, links = schedule
+                projection.update(values)
+                projection.setdefault("field_source_urls", {}).update(links)
             published[tab].append(projection)
     if announcements:
         raise ValueError("A project announcement has no matching published record")
     for key, cell in cells.items():
         if count(cell["rows"]) != counts[key]:
             raise ValueError("Coverage and accepted rows do not agree")
-    if overlay:
-        raise ValueError("An original field update has no published record")
+    if overlay or calendar:
+        raise ValueError("A supplemental field update has no published record")
     new_funders.extend(federal_subgrant_rows(subgrants or {}, approved_scope))
     for row in new_funders:
         cell = cells[f"{row['kt_id']}/T11"]
@@ -1853,8 +1860,15 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
     if subgrants is not None:
         supplement["federal_subgrants"] = subgrants
     approved_scope, cells, published, sources = read_delivery(
-        root, preview, supplement.get("original_field_updates", ()), supplement.get("federal_subgrants")
+        root, preview, supplement.get("original_field_updates", ()), supplement.get("federal_subgrants"),
+        supplement.get("host_schedules")
     )
+    from archive_public_source_additions import append_public, education_awards, education_partnerships, managed_funds
+    ies = supplement.get("ies_awards", {})
+    awards = list(education_awards(ies, approved_scope, published["T11"]))
+    append_public(published, cells, "T11", awards)
+    append_public(published, cells, "T14", education_partnerships(ies, awards, published["T14"]))
+    append_public(published, cells, "T13", managed_funds(supplement.get("managed_funds", {}), approved_scope, published["T13"]))
     index = (baseline / "index.js").read_text(encoding="utf-8")
     entries = [int(m.group(1)) for line in index.splitlines() if (m := ENTRY.match(line))]
     if len(entries) != len(APPROVED_IDS) or set(entries) != APPROVED_IDS:
@@ -1885,15 +1899,21 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("scholarly_rss", "学术成果库订阅与作品原件", "T19", "rows"),
         ("warn", "加州雇主变动公告", "T17", "rows"),
         ("federal_subgrants", "联邦转拨资助披露", "T11", "rows"),
+        ("ies_awards", "教育科学研究所项目库", "T11", "rows"),
+        ("managed_funds", "基金发行人事实资料与校方基金规则", "T13", "rows"),
     ):
         group = supplement.get(name)
         if group is None:
             continue
         rows = group[collection] if collection is not None else group
-        ids = {row.get("kt_id", row.get("ktid")) for row in rows}
+        ids = {int(row.get("kt_id", row.get("ktid"))) for row in rows}
         if not ids <= approved_scope:
             raise ValueError("Supplemental source exceeds the archive scope")
         source_extensions.append({"label": label, "tab": tab, "records": len(rows), "institutions": len(ids)})
+    if host_schedules := supplement.get("host_schedules"):
+        schedules = host_schedules["whole_event_schedules"]
+        source_extensions.append({"label": "主办方年度会历", "tab": "T15", "records": len(schedules),
+                                  "institutions": len({item["target"]["ktid"] for item in schedules})})
     if source_extensions:
         summary["source_extensions"] = source_extensions
     translations = {}

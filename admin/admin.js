@@ -848,6 +848,8 @@
       if (def.fields[i].key === key) return def.fields[i];
     }
     if (def.code === "T14" && T14_ANNOUNCEMENT_FIELDS[key]) return T14_ANNOUNCEMENT_FIELDS[key];
+    if (def.code === "T15" && T15_HOST_FIELDS[key]) return T15_HOST_FIELDS[key];
+    if (def.code === "T13" && T13_DISCLOSURE_FIELDS[key]) return T13_DISCLOSURE_FIELDS[key];
     if (def.code === "T11" && T11_SUBGRANT_FIELDS[key]) return T11_SUBGRANT_FIELDS[key];
     if (COMMON_FIELDS[key]) {
       if (key === "source_url" && def.sourceLabel) {
@@ -865,10 +867,23 @@
 
   var T14_ANNOUNCEMENT_FIELDS = {
     project_name: f("project_name", "项目名称", "text", { width: 200 }),
+    project_award_period: f("project_award_period", "项目资助期", "text", { width: 212 }),
     project_announced_day: f("project_announced_day", "公告日期", "date", { width: 112 })
   };
 
+  var T13_DISCLOSURE_FIELDS = {
+    fund_specific_decision: f("fund_specific_decision", "已披露的具体审批", "text", { width: 245 })
+  };
+
+  var T15_HOST_FIELDS = {
+    host_event_period: f("host_event_period", "主办方公布的完整会期", "text", { width: 220 }),
+    participant_appearance_date: f("participant_appearance_date", "参会方公布的活动日期", "date", { width: 164 })
+  };
+
   var T11_SUBGRANT_FIELDS = {
+    ies_award_id: f("ies_award_id", "IES 项目编号", "text", { width: 145 }),
+    ies_project_title: f("ies_project_title", "IES 资助项目名称", "text", { width: 240 }),
+    ies_project_period: f("ies_project_period", "IES 项目资助期", "text", { width: 215 }),
     subaward_public_id: f("subaward_public_id", "转拨资助编号", "text", { width: 145 }),
     prime_award_id: f("prime_award_id", "联邦主资助编号", "text", { width: 145 }),
     prime_awarding_agency: f("prime_awarding_agency", "联邦授予机构", "text", { width: 195 })
@@ -879,7 +894,8 @@
       ? def.columns.concat(["source_url"]) : def.columns;
     if (!verified || !rows || !rows.length) return columns;
     var extra = def.code === "T14" ? T14_ANNOUNCEMENT_FIELDS :
-      def.code === "T11" ? T11_SUBGRANT_FIELDS : null;
+      def.code === "T11" ? T11_SUBGRANT_FIELDS : def.code === "T15" ? T15_HOST_FIELDS :
+      def.code === "T13" ? T13_DISCLOSURE_FIELDS : null;
     if (!extra) return columns;
     var labels = Object.keys(extra).filter(function (key) {
       return rows.some(function (row) { return row[key] && row.field_source_urls && validLink(row.field_source_urls[key]); });
