@@ -1286,7 +1286,8 @@ def verify_cold_start_qa(value, approved_scope):
     numbers = {"cohorts", "attempted", "verified", "incomplete", "cells_checked", "cells_with_rows",
                "accepted_rows", "evidence_without_confirmed_row", "source_needed", "not_applicable_cells"}
     failure_fields = {"robots_excluded", "http_access_error", "no_usable_original"}
-    if (not isinstance(value, dict) or set(value) != numbers | {"schema", "failure_counts", "proof_sha256"}
+    required = numbers | {"schema", "failure_counts", "proof_sha256"}
+    if (not isinstance(value, dict) or set(value) - {"no_row_intake"} != required
             or value["schema"] != "zgclab.rsi-cold-start-qa.v1"
             or any(type(value[field]) is not int or value[field] < 0 for field in numbers)
             or not isinstance(value["proof_sha256"], str)
@@ -1304,6 +1305,22 @@ def verify_cold_start_qa(value, approved_scope):
                                           + value["source_needed"] + value["not_applicable_cells"])
             or value["accepted_rows"] < value["cells_with_rows"]):
         raise ValueError("Cold-start QA totals do not reconcile")
+    if "no_row_intake" in value:
+        verify_cold_start_intake(value["no_row_intake"], value["evidence_without_confirmed_row"])
+
+
+def verify_cold_start_intake(value, no_row_cells):
+    categories = {"broad_organization_source", "no_targeted_family_original",
+                  "targeted_family_admitted", "targeted_family_lead_only"}
+    if (not isinstance(value, dict) or set(value) != {"audit_sha256", "counts"}
+            or not isinstance(value["audit_sha256"], str)
+            or not re.fullmatch(r"[a-f0-9]{64}", value["audit_sha256"])):
+        raise ValueError("Invalid cold-start no-record intake diagnostic")
+    amounts = value["counts"]
+    if (not isinstance(amounts, dict) or set(amounts) != categories
+            or any(type(count) is not int or count < 0 for count in amounts.values())
+            or sum(amounts.values()) != no_row_cells):
+        raise ValueError("Cold-start intake diagnosis does not match the no-record columns")
 
 
 def verified_rsi_progress(path, root, approved_scope, cells, sources):

@@ -1489,6 +1489,20 @@
         return rsiRow(reason[0], [rsiNumber(reason[1])]);
       }));
     }
+    if (summary.no_row_intake) {
+      var intake = summary.no_row_intake.counts;
+      var intakeRows = [
+        ["同类来源已准入", intake.targeted_family_admitted],
+        ["仅有同类来源线索", intake.targeted_family_lead_only],
+        ["未取得对应类别原件", intake.no_targeted_family_original],
+        ["机构材料待核具体字段", intake.broad_organization_source]
+      ];
+      body += rsiTable("有候选材料但未形成记录的栏目（" + rsiNumber(summary.evidence_without_confirmed_row) + " 个）",
+        ["来源状态", "栏目数"], intakeRows.map(function (row) {
+          return rsiRow(row[0], [rsiNumber(row[1])]);
+        }));
+      body += '<p class="zga-muted">按采集材料的来源类别统计。每个字段仍需独立核对原件和机构归属。</p>';
+    }
     return rsiSection("rsi-cold-start-qa", "冷启动复用验证", body,
       "从核验过的官网入口独立运行，使用零条历史资料。栏目分母只统计完成验证的机构。");
   }
