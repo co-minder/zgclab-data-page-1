@@ -284,9 +284,13 @@
         f("value", "指标值", "text", { width: 135 }),
         f("unit", "单位", "text", { width: 100 }),
         f("period_end", "报告期末", "date", { width: 120 }),
-        f("filing_type", "申报类型", "text", { width: 150 })
+        f("filing_type", "申报类型", "text", { width: 150 }),
+        f("notice_day", "公告日", "date", { width: 120 }),
+        f("reported_effective_day", "公告所列生效日", "date", { width: 150 }),
+        f("notice_area", "公告地区", "text", { width: 145 }),
+        f("notice_type", "公告所列变动类型", "text", { width: 175 })
       ],
-      columns: ["metric", "value", "unit", "period_end", "filing_type", "source_url"]
+      columns: ["metric", "value", "unit", "period_end", "filing_type", "notice_day", "reported_effective_day", "notice_area", "notice_type", "source_url"]
     },
     {
       code: "T18", label: "资助与合同明细", globalName: "ZGCLAB_INST_T18", file: "T18_funding_transaction.js",
@@ -306,10 +310,11 @@
         f("title", "成果名称", "text", { required: true, width: 240 }),
         f("output_type", "成果类型", "text", { width: 130 }),
         f("published_date", "发布日期", "date", { width: 120 }),
+        f("publication_period", "发表年或月（原件）", "text", { width: 156 }),
         f("authors", "作者", "text", { width: 185 }),
         f("summary", "摘要", "textarea", { width: 275, rows: 3 })
       ],
-      columns: ["title", "output_type", "published_date", "authors", "summary", "source_url"]
+      columns: ["title", "output_type", "published_date", "publication_period", "authors", "summary", "source_url"]
     },
     {
       code: "T20", label: "会议议程", globalName: "ZGCLAB_INST_T20", file: "T20_event_session.js",
@@ -1792,6 +1797,16 @@
         cells.map(rsiNumber));
     });
     html += rsiSection("rsi-chain", "从采集到交付", chain + rsiLayerDetails(archives, typed, labels));
+    var extensions = Array.isArray(snapshot.source_extensions) ? snapshot.source_extensions : [];
+    if (extensions.length) {
+      html += rsiSection("rsi-source-extensions", "新增采集来源",
+        rsiTable("新增来源与映射", ["资料类型", "已匹配记录", "机构数", "填写栏目"],
+          extensions.map(function (item) {
+            var tab = TAB_BY_CODE[item.tab];
+            return rsiRow(esc(item.label), [rsiNumber(item.records), rsiNumber(item.institutions),
+              esc(tab ? tab.label : item.tab)]);
+          })));
+    }
     html += rsiSection("rsi-coverage", "当前覆盖", measures +
       rsiTable("各交付栏覆盖", coverageHeadings, tabRows),
       "覆盖按机构 × 栏目计。重点字段齐要求该栏每条记录的重点字段均有值。" +

@@ -1091,7 +1091,7 @@ def rsi_index(index, summary):
     }
     projection = {
         "institutions": institutions, "source_tables": source_tables,
-        **{name: summary[name] for name in ("rsi_progress", "source_field_lineage") if name in summary},
+        **{name: summary[name] for name in ("rsi_progress", "source_field_lineage", "source_extensions") if name in summary},
     }
     return (index.replace(roster, "window.ZGCLAB_RSI_INSTITUTIONS = ", 1)
             + "window.ZGCLAB_RSI_VERIFIED = " + literal(projection) + ";\n")
@@ -1672,6 +1672,25 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             funding_proof, funding_proof_sha256, approved_scope,
         )
     supplement = read_supplement(customer_tables, customer_tables_sha256) or {}
+    source_extensions = []
+    for name, label, tab, collection in (
+        ("fac", "联邦审计工作簿", "T18", "rows"),
+        ("colorado", "州慈善申报", "T16", "observations"),
+        ("sessions", "主办方独立议程 PDF", "T20", None),
+        ("crossref", "Crossref DOI 登记", "T19", "rows"),
+        ("scholarly_rss", "学术成果库订阅与作品原件", "T19", "rows"),
+        ("warn", "加州雇主变动公告", "T17", "rows"),
+    ):
+        group = supplement.get(name)
+        if group is None:
+            continue
+        rows = group[collection] if collection is not None else group
+        ids = {row.get("kt_id", row.get("ktid")) for row in rows}
+        if not ids <= approved_scope:
+            raise ValueError("Supplemental source exceeds the archive scope")
+        source_extensions.append({"label": label, "tab": tab, "records": len(rows), "institutions": len(ids)})
+    if source_extensions:
+        summary["source_extensions"] = source_extensions
     translations = {}
     for item in supplement.get("department_translations", {}).get("cases", []):
         if item["verdict"] != "supported" or item["eligibility"] != "english_display_candidate":

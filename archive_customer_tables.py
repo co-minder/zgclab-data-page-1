@@ -79,6 +79,46 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental):
             raise ValueError("Research output does not match its supported source mapping")
         add("T19", row["kt_id"], url, (url.rstrip("/"),), **values)
 
+    known_titles = {(ktid, row["title"].casefold()) for (ktid, *_), row in tables["T19"].items()}
+    for row in (supplemental or {}).get("crossref", {}).get("rows", []):
+        d = row["values"]
+        url = d["source_url"]
+        date = row["publication_parts"]
+        precision = row["date_precision"]
+        if (row["tab"] != "T19" or set(d) != {"title", "output_type", "authors", "source_url"}
+                or not row["institution_link_evidence"] or set(row["field_evidence"]) != set(d)
+                or not url.startswith("https://doi.org/") or url.removeprefix("https://doi.org/") != row["doi"]
+                or precision not in {"year", "month"} or len(date) != {"year": 1, "month": 2}[precision]
+                or any(type(n) is not int for n in date) or not 1900 <= date[0] <= 2100
+                or (precision == "month" and not 1 <= date[1] <= 12) or RESTRICTED.search(d["title"])):
+            raise ValueError("Crossref original does not bind the claimed metadata")
+        if (row["kt_id"], d["title"].casefold()) in known_titles:
+            continue
+        period = str(date[0]) + ("年" if precision == "year" else f"年{date[1]}月")
+        add("T19", row["kt_id"], url, (url,), title=d["title"], authors=d["authors"],
+            output_type="期刊论文" if row["kt_id"] == 1001210 else "机构研究人员署名论文",
+            publication_period=period)
+
+    for row in (supplemental or {}).get("scholarly_rss", {}).get("rows", []):
+        d = row["values"]
+        url = d["source_url"]
+        precision = row["publication_date_precision"]
+        if (row["tab"] != "T19" or not url.startswith("https://arch.astate.edu/")
+                or not row["discovery_evidence"] or not row["directory_issuer_evidence"]
+                or set(row["field_evidence"]) != set(d) or precision not in {"day", "year"}
+                or RESTRICTED.search(re.sub(r"\bcultural intelligence\b", "", d["title"], flags=re.I))):
+            raise ValueError("Scholarly feed item must bind to its official article original")
+        date = d.get("published_date")
+        year = row["publisher_year"]
+        if type(year) is not int or not 1900 <= year <= 2100:
+            raise ValueError("Scholarly feed publication year is invalid")
+        if (precision == "day" and (not date or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", date)
+                                   or int(date[:4]) != year)) or (precision == "year" and date):
+            raise ValueError("Scholarly feed date precision differs from the article original")
+        add("T19", row["kt_id"], url, (url.rstrip("/"),), title=d["title"], authors=d["authors"],
+            output_type="机构成果库论文", published_date=date,
+            publication_period=f"{year}年" if precision == "year" else None)
+
     path = "source-tables/project_and_publication.csv"
     ledger = csv.DictReader(io.StringIO(read_signed(root, sums, path).decode("utf-8-sig")))
     for d in ledger:
@@ -89,6 +129,19 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental):
                 output_type=kind, published_date=d.get("published_at"))
 
     if supplemental:
+        for row in supplemental.get("warn", {}).get("rows", []):
+            d = row["values"]
+            count = d["reported_affected_employees"]
+            if (type(count) is not int or count < 0 or not row["source_url"].startswith("https://edd.ca.gov/")
+                    or any(field not in row["field_evidence"] for field in (
+                        "reported_affected_employees", "warn_notice_day", "reported_effective_day",
+                        "notice_legal_employer", "california_county", "reported_notice_type"))):
+                raise ValueError("Workforce notice requires exact public notice fields")
+            dates = (d["warn_notice_day"], d["reported_effective_day"])
+            add("T17", row["ktid"], row["source_url"], ("warn", row["source_sha256"], row["field_evidence"]["reported_affected_employees"]["pointer"]),
+                metric="雇主变动公告涉及人数", value=count, unit="人", filing_type="加州 WARN 公告",
+                notice_day=dates[0], reported_effective_day=dates[1], notice_area=d["california_county"],
+                notice_type=d["reported_notice_type"])
         for row in supplemental.get("colorado", {}).get("observations", []):
             d = row["values"]
             add("T16", row["ktid"], row["source_url"], (d["state_charity_document_id"],),
