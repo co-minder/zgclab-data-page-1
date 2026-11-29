@@ -127,3 +127,45 @@ def fill_official_event_topics(rows, fills, public_url):
             raise ValueError("Event topic must fill a unique existing meeting with exact source evidence")
         matches[0]["topic"] = topic
         matches[0].setdefault("field_source_urls", {})["topic"] = origin
+
+
+def official_education_event_pages(group, approved, existing, public_url):
+    """Match whole public events to the organizer's directory and event pages."""
+    if not group:
+        return
+    if (group["schema"] != "official_education_scheduled_incidents/v1"
+            or not re.fullmatch(r"[a-f0-9]{64}", group["capture_sha256"])):
+        raise ValueError("Official education pages require an archived source capture")
+    sources = {(item["source_id"], item["source_sha256"], item["source_url"]) for item in group["sources"]}
+
+    def link(ref):
+        url = public_url(ref["source_url"])
+        if (not url or not ref["pointer"] or (ref["source_id"], ref["source_sha256"], url) not in sources):
+            raise ValueError("Education activity fields must cite an exact source page")
+        return url
+
+    seen = {(row["kt_id"], row["conference_name"].casefold(), row.get("start_date")) for row in existing}
+    required = {"conference_name", "conference_name_en", "start_date", "end_date", "location", "source_url"}
+    for row in group["rows"]:
+        kid = int(row["kt_id"])
+        values, refs, route = (row[field] for field in ("values", "field_evidence", "route_evidence"))
+        first, last = values["start_date"], values["end_date"]
+        url = public_url(values["source_url"])
+        if (row["tab"] != "T15" or kid not in approved or not url
+                or not required <= values.keys() or not values.keys() <= required | {"conference_type"}
+                or refs.keys() != values.keys()
+                or not date.fromisoformat(first).isoformat() == first <= last == date.fromisoformat(last).isoformat()
+                or row["source_fields"]["schedule_status"] != "official_listing_past"
+                or refs["source_url"]["quote"] != url or route["catalog"]["quote"] != url
+                or link(route["catalog"]) != link(refs["source_url"])
+                or link(route["official_event_status"]) != url or route["official_event_status"]["quote"] != "Past Event"
+                or link(route["issuer_program_statement"]) != url):
+            raise ValueError("Past education activity must match the listed organizer event and dates")
+        links = {key: link(ref) for key, ref in refs.items()}
+        if any(ref != url for key, ref in links.items() if key != "source_url"):
+            raise ValueError("Education event content must be sourced from the exact event page")
+        key = kid, values["conference_name"].casefold(), first
+        if key not in seen:
+            seen.add(key)
+            links["schedule_basis"] = url
+            yield {"kt_id": kid, **values, "schedule_basis": "主办方活动页标为往期", "field_source_urls": links}
