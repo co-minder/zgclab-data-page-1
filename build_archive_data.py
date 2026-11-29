@@ -1875,7 +1875,8 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         supplement.get("host_schedules"), supplement.get("unit_directories"), supplement.get("professional_bios")
     )
     from archive_public_source_additions import (
-        append_public, cordis_partnerships, education_awards, education_partnerships, issuer_subsidiaries, managed_funds, merge_education_replay
+        append_public, cordis_partnerships, education_awards, education_partnerships, filed_institutional_holdings,
+        historical_trademark_profiles, issuer_subsidiaries, managed_funds, merge_education_replay, recruitment_programs
     )
     ies = merge_education_replay(
         supplement.get("ies_awards", {}), read_supplement(ies_award_observations, ies_award_sha256)
@@ -1893,6 +1894,16 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
     append_public(published, cells, "T12", issuer_subsidiaries(
         supplement.get("issuer_subsidiaries", {}), approved_scope, published["T12"]
     ))
+    append_public(published, cells, "T10", filed_institutional_holdings(
+        supplement.get("institutional_holdings"), approved_scope, published["T10"]
+    ))
+    append_public(published, cells, "T08", recruitment_programs(
+        supplement.get("recruitment_programs", {}), approved_scope, published["T08"]
+    ))
+    historical_trademark_profiles(
+        supplement.get("historical_trademark_profiles"), approved_scope, published["T01"],
+        json.loads((root / "delivery.json").read_bytes())["files"]["accepted.json"]
+    )
     index = (baseline / "index.js").read_text(encoding="utf-8")
     entries = [int(m.group(1)) for line in index.splitlines() if (m := ENTRY.match(line))]
     if len(entries) != len(APPROVED_IDS) or set(entries) != APPROVED_IDS:
@@ -1928,6 +1939,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("issuer_subsidiaries", "年报附表的子公司与注册地", "T12", "rows"),
         ("professional_bios", "官方职业履历与任职名录", "T07", "rows"),
         ("cordis_partnerships", "欧盟项目终期报告", "T14", "rows"),
+        ("historical_trademark_profiles", "美国商标历史文献中的组织信息", "T01", "rows"),
     ):
         group = supplement.get(name)
         if group is None:
@@ -1945,6 +1957,14 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         rows = directory["existing_only_patches"]
         source_extensions.append({"label": "院系与研究中心官方目录", "tab": "T06", "records": len(rows),
                                   "institutions": len({item["ktid"] for item in rows})})
+    if holdings := supplement.get("institutional_holdings"):
+        filings = holdings["patch_existing"] + holdings["append_historical"]
+        source_extensions.append({"label": "机构股东持股申报（Schedule 13G）", "tab": "T10", "records": len(filings),
+                                  "institutions": len({item["schedule13g_evidence"]["kt_id"] for item in filings})})
+    if programs := supplement.get("recruitment_programs"):
+        rows = programs["rows"] + programs["program_guidance"]
+        source_extensions.append({"label": "官网项目招募与资格指南", "tab": "T08", "records": len(rows),
+                                  "institutions": len({item["kt_id"] for item in rows})})
     if source_extensions:
         summary["source_extensions"] = source_extensions
     translations = {}

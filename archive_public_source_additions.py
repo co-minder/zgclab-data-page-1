@@ -1,5 +1,6 @@
 """Project scoped public fund and award disclosures into existing tables."""
 from datetime import date
+from decimal import Decimal, ROUND_HALF_UP
 import re
 from urllib.parse import urlsplit
 
@@ -313,3 +314,173 @@ def cordis_partnerships(group, approved, existing, baseline_sha):
             citations["cordis_participation"] = links["participation_start"]
         record["field_source_urls"] = citations
         yield record
+
+
+def filed_institutional_holdings(group, approved, existing):
+    """Use an exact historic share class, report date and institutional filer."""
+    if group is None:
+        return
+    if group["schema"] != "zgclab.t10-web-consumer-delta.v1":
+        raise ValueError("Unsupported institutional holding observation")
+    identity = ("kt_id", "shareholder_name", "ownership_structure_as_of")
+    seen = {tuple(row.get(field) for field in identity) for row in existing}
+
+    def sourced(record):
+        original = record["schedule13g_evidence"]
+        source = original["source"]
+        url = source["url"]
+        parsed = urlsplit(url)
+        evidence = original["field_evidence"]
+        if (parsed.scheme != "https" or not parsed.hostname or parsed.username
+                or int(original["kt_id"]) not in approved
+                or date.fromisoformat(original["report_as_of"]).isoformat() != original["report_as_of"]
+                or not re.fullmatch(r"[0-9A-Z]{9}", original["cusip"])
+                or original["security_class"] != "Common Stock"
+                or not re.fullmatch(r"\d+(?:\.\d+)?%", original["ratio_as_filed"])
+                or type(original["share_count"]) is not int or original["share_count"] <= 0
+                or not re.fullmatch(r"[a-f0-9]{64}", source["sha256"])
+                or any(not evidence.get(field) or not all(ref.get("xpath") and ref.get("quote") for ref in evidence[field])
+                       for field in ("filer", "issuer_name", "aggregate_shares", "security_class",
+                                     "ownership_structure_as_of", "ratio_as_filed"))):
+            raise ValueError("Share filing lacks date, class or locatable fields")
+        key = (int(original["kt_id"]), original["reporting_institution"], original["report_as_of"])
+        return key, original["share_count"], original["ratio_as_filed"], url
+
+    changed = set()
+    for item in group["patch_existing"]:
+        key, quantity, filed_ratio, url = sourced(item)
+        before, after = item["before"], item["after"]
+        matches = [row for row in existing if row == before]
+        ratio = before["shareholding_ratio"]
+        if (len(matches) != 1 or key in changed or tuple(before[field] for field in identity) != key
+                or before["shareholding"] != ratio or not re.fullmatch(r"\d+(?:\.\d+)?%", ratio)
+                or Decimal(filed_ratio[:-1]).quantize(Decimal(ratio[:-1]), rounding=ROUND_HALF_UP) != Decimal(ratio[:-1])
+                or after != {**before, "shareholding": f"{quantity:,} 股普通股（{ratio}）",
+                               "source_urls": list(dict.fromkeys([*before["source_urls"], url])),
+                               "field_source_urls": {**before.get("field_source_urls", {}), "shareholding": url,
+                                                     "shareholding_ratio": before["source_url"]}}):
+            raise ValueError("Share quantity must fill a single exact row and keep its disclosed ratio")
+        matches[0].update(after)
+        changed.add(key)
+    for item in group["append_historical"]:
+        key, quantity, ratio, url = sourced(item)
+        projected = item["row"]
+        if (key in seen or tuple(projected.get(field) for field in identity) != key
+                or projected["source_url"] != url or projected["source_urls"] != [url]
+                or projected["shareholding"] != f"{quantity:,} 股普通股（{ratio}）"
+                or projected["shareholding_ratio"] != ratio
+                or projected["field_source_urls"] != dict.fromkeys(
+                    ("shareholding", "shareholding_ratio", "ownership_structure_as_of"), url)
+                or set(projected) != set(identity) | {"shareholding", "shareholding_ratio", "institution_nature",
+                                                     "source_url", "source_urls", "field_source_urls"}):
+            raise ValueError("Historical share filing would change a prior holding or confuse reporting dates")
+        seen.add(key)
+        yield projected
+
+
+def recruitment_programs(group, approved, existing):
+    """Display a dated call and general program rules with different source scope."""
+    def key(kid, values):
+        return kid, values["job_position"], values["source_url"]
+
+    seen = {key(row["kt_id"], row) for row in existing}
+    categories = {
+        "dated_public_fellowship_cycle": "招募公告",
+        "role_category_guidance": "岗位类别说明",
+        "program_eligibility_guidance": "项目资格说明",
+    }
+    required = {"job_position", "job_content", "job_requirement", "org_name", "source_url"}
+    for kind in ("rows", "program_guidance"):
+        for item in group.get(kind, ()):
+            values, evidence = item["values"], item["field_evidence"]
+            kid, category = item["kt_id"], item["recruitment_scope"]
+            allowed = required | {"location"}
+            if kind == "rows":
+                allowed.add("application_deadline")
+            if (item["tab"] != "T08" or type(kid) is not int or kid not in approved
+                    or not required <= values.keys() <= allowed or values.keys() != evidence.keys()
+                    or any(not isinstance(value, str) or not value.strip() for value in values.values())
+                    or (category == "dated_public_fellowship_cycle") != (kind == "rows")):
+                raise ValueError("Unexpected recruitment program fields")
+            label = categories[category]
+            if kind == "rows":
+                day = values["application_deadline"]
+                cycle = item["source_fields"]["cycle"]
+                if date.fromisoformat(day).isoformat() != day or not re.fullmatch(r"\d{4}–\d{2}", cycle):
+                    raise ValueError("A dated call requires its published cohort and exact deadline")
+                label = f"{cycle} 届{label}"
+            links = {}
+            for field, refs in evidence.items():
+                urls = [evidence_url(ref) for ref in refs]
+                if not urls:
+                    raise ValueError("Recruitment fields need official evidence")
+                links[field] = urls[0]
+            current = key(kid, values)
+            source = values["source_url"]
+            if current in seen or source != links["source_url"]:
+                raise ValueError("Recruitment program must have a distinct exact source and role")
+            seen.add(current)
+            links["recruitment_program_type"] = source
+            yield dict(kt_id=kid, **values, recruitment_program_type=label,
+                       source_urls=[source], field_source_urls=links)
+
+
+def historical_trademark_profiles(group, approved, existing, baseline_sha):
+    """Add exactly dated trademark evidence with the role printed in the document."""
+    if group is None:
+        return
+    if group["baseline_sha256"] != baseline_sha:
+        raise ValueError("Trademark evidence requires its exact organization baseline")
+    roles = {
+        ("named trademark assignor", "assignment execution date"): "转让方 · 商标转让签署日",
+        ("listed trademark renewal owner", "renewal approval date"): "续展权利人 · 商标续展批准日",
+    }
+    seen = set()
+    for row in group["rows"]:
+        kid, values = int(row["ktid"]), row["values"]
+        source = row["source_url"]
+        matches = [candidate for candidate in existing if candidate["kt_id"] == kid]
+        if (kid not in approved or kid in seen or row["target_candidate"] != "T01" or len(matches) != 1
+                or row["current_legal_form"] is not False
+                or urlsplit(source).hostname != "ttabvue.uspto.gov"):
+            raise ValueError("Historical trademark document must match one authorized institution")
+        existing_profile, = matches
+        archived_name = existing_profile["kt_org_name_en"]
+        if archived_name == "IBM" and kid == 1056630:
+            archived_name = "International Business Machines Corporation"
+        entity_name = values["legal_entity_name"]
+        def normalize(name):
+            terms = re.findall("[a-z0-9]+", name.casefold())
+            if terms and terms[-1] == "corp":
+                terms[-1] = "corporation"
+            return "".join(terms)
+
+        crosscheck = row["identity_crosscheck"]
+        if (normalize(crosscheck["entity_name"]) != normalize(entity_name)
+                or not crosscheck["source_id"].startswith(f"enrichment:{kid}:")
+                or not re.fullmatch(r"https://data\.sec\.gov/submissions/CIK\d{10}\.json", crosscheck["source_url"])
+                or not re.fullmatch(r"[a-f0-9]{64}", crosscheck["source_sha256"])):
+            raise ValueError("Historical trademark name needs its exact verified institution binding")
+        day = values["record_context_day"]
+        if normalize(entity_name) != normalize(archived_name) or date.fromisoformat(day).isoformat() != day:
+            raise ValueError("Trademark record identifies a different legal entity or date")
+        cites = {}
+        for field in ("legal_entity_name", "legal_form_as_reported", "organization_jurisdiction_as_reported",
+                      "record_context_day", "record_context_day_basis", "record_role"):
+            refs = row["field_evidence"][field]
+            if not refs or any(evidence_url(ref) != source or ref["source_sha256"] != row["source_sha256"]
+                               for ref in refs):
+                raise ValueError("Historical trademark field lacks exact record evidence")
+            match = re.search(r"page=([1-9]\d*)", refs[-1]["locator"])
+            cites[field] = f"{source}#page={match[1]}" if match else source
+        label = roles[values["record_role"], values["record_context_day_basis"]]
+        additions = {"trademark_legal_entity": "legal_entity_name",
+                     "trademark_legal_form": "legal_form_as_reported",
+                     "trademark_organization_jurisdiction": "organization_jurisdiction_as_reported",
+                     "trademark_record_context": "record_context_day"}
+        for target, original in additions.items():
+            if existing_profile.get(target):
+                raise ValueError("Trademark evidence cannot replace an existing dated projection")
+            existing_profile[target] = f"{day}（{label}）" if original == "record_context_day" else values[original]
+            existing_profile.setdefault("field_source_urls", {})[target] = cites[original]
+        seen.add(kid)

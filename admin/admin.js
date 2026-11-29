@@ -852,6 +852,8 @@
     if (def.code === "T15" && T15_HOST_FIELDS[key]) return T15_HOST_FIELDS[key];
     if (def.code === "T13" && T13_DISCLOSURE_FIELDS[key]) return T13_DISCLOSURE_FIELDS[key];
     if (def.code === "T12" && T12_EXHIBIT_FIELDS[key]) return T12_EXHIBIT_FIELDS[key];
+    if (def.code === "T08" && T08_PROGRAM_FIELDS[key]) return T08_PROGRAM_FIELDS[key];
+    if (def.code === "T01" && T01_TRADEMARK_FIELDS[key]) return T01_TRADEMARK_FIELDS[key];
     if (def.code === "T11" && T11_SUBGRANT_FIELDS[key]) return T11_SUBGRANT_FIELDS[key];
     if (COMMON_FIELDS[key]) {
       if (key === "source_url" && def.sourceLabel) {
@@ -873,6 +875,17 @@
     cordis_project_period: f("cordis_project_period", "CORDIS 项目周期", "text", { width: 205 }),
     cordis_participation: f("cordis_participation", "报告记载的参与时点", "text", { width: 230 }),
     project_announced_day: f("project_announced_day", "公告日期", "date", { width: 112 })
+  };
+
+  var T01_TRADEMARK_FIELDS = {
+    trademark_legal_entity: f("trademark_legal_entity","历史文件所列法人","text",{width:225}),
+    trademark_legal_form: f("trademark_legal_form","历史文件所列法律形式","text",{width:185}),
+    trademark_organization_jurisdiction: f("trademark_organization_jurisdiction","历史文件所列组织辖区","text",{width:185}),
+    trademark_record_context: f("trademark_record_context","商标记录日期与依据","text",{width:245})
+  };
+
+  var T08_PROGRAM_FIELDS = {
+    recruitment_program_type: f("recruitment_program_type", "招募资料类型", "text", { width: 190 })
   };
 
   var T12_EXHIBIT_FIELDS = {
@@ -900,7 +913,7 @@
 
   function supplementalFieldDefinitions(def) {
     return {T14: T14_ANNOUNCEMENT_FIELDS, T11: T11_SUBGRANT_FIELDS, T15: T15_HOST_FIELDS,
-      T13: T13_DISCLOSURE_FIELDS, T12: T12_EXHIBIT_FIELDS}[def.code];
+      T13: T13_DISCLOSURE_FIELDS, T12: T12_EXHIBIT_FIELDS, T08: T08_PROGRAM_FIELDS, T01: T01_TRADEMARK_FIELDS}[def.code];
   }
 
   function detailColumns(def, verified, rows) {
