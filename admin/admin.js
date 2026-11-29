@@ -1627,6 +1627,10 @@
       rsiNumber(proof.originals), rsiNumber(proof.field_receipts)
     ])];
     var description = "从机构官网核对登记身份，再从 USAspending 获取机构作为直接受款人的援助记录。";
+    if (Number.isSafeInteger(proof.pages_checked)) {
+      description += "本轮已核验 " + rsiNumber(proof.pages_checked) + " 页。";
+      if (proof.more_pages) description += "目录还有后续结果。";
+    }
     if (proof.baseline_student_aid) description += "旧试跑记录来自官网的学生资助信息。";
     if (proof.has_obligation_amount) description += "金额按美元累计义务金额填报，实际支出另计。";
     return rsiSection("rsi-funding-automation", "联邦资助自动化试跑",

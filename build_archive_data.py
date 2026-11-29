@@ -1483,9 +1483,10 @@ def verified_funding_automation(path, expected_sha256, approved_scope):
     if digest(proof_bytes) != expected_sha256:
         raise ValueError("Funding automation proof checksum differs")
     proof = json.loads(proof_bytes)
-    if (set(proof) != {"schema", "before", "after"}
-            or proof["schema"] != "zgclab.archive-usaspending-cold-start-proof.v1"):
+    versions = {"zgclab.archive-usaspending-cold-start-proof.v1", "zgclab.archive-usaspending-cold-start-proof.v2"}
+    if set(proof) != {"schema", "before", "after"} or proof["schema"] not in versions:
         raise ValueError("Invalid funding automation proof")
+    paginated = proof["schema"].endswith(".v2")
     before, after = proof["before"], proof["after"]
     case_keys = {"ktid", "cohort_sha256", "delivery_sha256", "business_rows", "covered_tables",
                  "field_receipts", "funding_rows", "new_award_field_lineage", "awards"}
@@ -1500,20 +1501,37 @@ def verified_funding_automation(path, expected_sha256, approved_scope):
             raise ValueError("Invalid funding automation case")
     if (before["ktid"] != after["ktid"] or before["cohort_sha256"] == after["cohort_sha256"]
             or before["delivery_sha256"] == after["delivery_sha256"]
-            or before["new_award_field_lineage"] != []
-            or before["awards"] is not None or after["funding_rows"] <= 0):
+            or after["funding_rows"] <= 0
+            or (paginated and not before["new_award_field_lineage"])
+            or (not paginated and (before["new_award_field_lineage"] or before["awards"] is not None))):
         raise ValueError("Funding automation proof does not compare the same cold-start institution")
     awards = after["awards"]
-    if (not isinstance(awards, dict) or set(awards) != {"status", "summary_sha256", "attempts"}
+    award_keys = {"status", "summary_sha256", "attempts"}
+    if paginated:
+        award_keys.add("families_with_more_pages")
+    if (not isinstance(awards, dict) or set(awards) != award_keys
             or awards["status"] not in {"completed", "partial"}
             or not isinstance(awards["summary_sha256"], str)
             or not re.fullmatch(r"[a-f0-9]{64}", awards["summary_sha256"])):
         raise ValueError("Missing USAspending capture receipt")
     assistance = awards["attempts"]["assistance"]
     originals = assistance["captured"]
+    pages = assistance.get("pages", [])
+    if paginated and (
+        not isinstance(pages, list) or not 2 <= len(pages) <= 3
+        or any(type(page["candidates"]) is not int or not 0 <= page["candidates"] <= 5
+               or type(page["has_more"]) is not bool or not re.fullmatch(r"[a-f0-9]{64}", page["sha256"])
+               for page in pages)
+        or [page["page"] for page in pages] != list(range(1, len(pages) + 1))
+        or not all(page["has_more"] for page in pages[:-1])
+        or pages[-1]["has_more"] != assistance["has_more"]
+        or sum(page["candidates"] for page in pages) != assistance["candidates"]
+    ):
+        raise ValueError("Invalid retained page statistics for funding comparison")
+    maximum = 15 if paginated else 8
     if (assistance["status"] not in {"completed", "partial"} or type(originals) is not int
-            or not 1 <= originals <= 8 or type(assistance["candidates"]) is not int
-            or not originals <= assistance["candidates"] <= 8):
+            or not 1 <= originals <= maximum or type(assistance["candidates"]) is not int
+            or not originals <= assistance["candidates"] <= maximum):
         raise ValueError("Invalid count of verified assistance originals")
     fields = after["new_award_field_lineage"]
     if not isinstance(fields, list) or not fields:
@@ -1530,15 +1548,18 @@ def verified_funding_automation(path, expected_sha256, approved_scope):
             raise ValueError("Invalid federal assistance field lineage")
         counts[row["field"]] = row["field_receipts"]
     receipts = sum(counts.values())
-    if receipts > after["field_receipts"] or counts.get("source_url") != after["funding_rows"]:
-        raise ValueError("Funding comparison does not link every T11 row to verified assistance")
+    direct_rows = counts.get("source_url", 0)
+    if (receipts > after["field_receipts"] or not 1 <= direct_rows <= min(originals, after["funding_rows"])
+            or (not paginated and direct_rows != after["funding_rows"])):
+        raise ValueError("Funding comparison does not link T11 rows to verified assistance")
     # This reviewed baseline is the A-State website's item on student financial aid.
     baseline_student_aid = (
         expected_sha256 == "9d6cd3ae2ff6f42c8c2a74273b34d1b835bca8730b2afeedb21816f809195fff"
     )
-    return {"ktid": after["ktid"], "before_t11": before["funding_rows"], "after_t11": after["funding_rows"],
+    return {"ktid": after["ktid"], "before_t11": before["funding_rows"], "after_t11": direct_rows,
             "originals": originals, "field_receipts": receipts, "has_obligation_amount": "funder_amount" in counts,
-            "baseline_student_aid": baseline_student_aid}
+            "baseline_student_aid": baseline_student_aid,
+            **({"pages_checked": len(pages), "more_pages": assistance["has_more"]} if paginated else {})}
 
 
 def verified_rsi_progress(path, root, approved_scope, cells, sources):
