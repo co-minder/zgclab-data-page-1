@@ -885,6 +885,7 @@
   };
 
   var T16_GOVERNANCE_FIELDS = {
+    registry_document_number: f("registry_document_number", "登记文件编号", "text", {width: 165}),
     governance_filed_day: f("governance_filed_day", "申报日期", "date", {width: 115}),
     governance_report_day: f("governance_report_day", "申报文件报告日期", "date", {width: 155}),
     governance_form: f("governance_form", "申报表单", "text", {width: 110}),
@@ -960,6 +961,8 @@
   };
 
   var T13_DISCLOSURE_FIELDS = {
+    endowment_accounting_scope: f("endowment_accounting_scope", "余额统计口径", "text", {width: 200}),
+    endowment_balance_history: f("endowment_balance_history", "捐赠基金历年余额（申报机构汇总）", "textarea", {width: 255, rows: 5}),
     fund_specific_decision: f("fund_specific_decision", "已披露的具体审批", "text", { width: 245 }),
     fund_inception_date: f("fund_inception_date", "基金成立日", "date", {width: 140}),
     endowment_year_end_balance_usd: f("endowment_year_end_balance_usd", "基金期末余额（USD）", "text", {width: 175}),

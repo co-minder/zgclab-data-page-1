@@ -1,6 +1,6 @@
 """Build additional institution views from signed source ledgers and exact originals."""
 import csv
-from datetime import date as calendar_date
+from datetime import date as calendar_date, datetime
 from hashlib import sha256
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
@@ -209,8 +209,9 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental, *
         add("T20", row["kt_id"], d["source_url"], tuple(values.values()), **values,
             time_basis="主办方原定议程", source_channel="、".join(channels))
     from archive_sec_annual import sec_annual_metrics
-    from archive_source_catalogs import audited_metrics, governance_events, irs_form990_metrics, repository_outputs
+    from archive_source_catalogs import audited_metrics, governance_events, irs_form990_metrics, legal_registration_events, repository_outputs
     details = (("T16", governance_events((supplemental or {}).get("issuer_governance", {}))),
+               ("T16", legal_registration_events((supplemental or {}).get("public_legal_registrations"), public_url)),
                ("T17", audited_metrics((supplemental or {}).get("audited_financials", {}), tables["T17"].values())),
                ("T19", repository_outputs((supplemental or {}).get("repository_catalog"), tables["T19"].values(), RESTRICTED)))
     for tab, rows in details:
@@ -303,7 +304,14 @@ def discovered_research_rows(group, public_url):
             if (evidence["published_date"]["date_basis"] != "publisher article header"
                     or calendar_date.fromisoformat(date).isoformat() != date):
                 raise ValueError("Research work date requires an explicit original page heading")
-            values["publisher_date"] = date
+            date_ref = evidence["published_date"]
+            if date_ref.get("date_label") == "Published on":
+                literal = date_ref["quote"].removeprefix("Published on ")
+                if datetime.strptime(literal, "%m-%d-%Y").date().isoformat() != date:
+                    raise ValueError("Publisher's explicit posting date differs from the article header")
+                values["published_date"] = date
+            else:
+                values["publisher_date"] = date
         if evidence.get("summary", {}).get("summary_basis") == "publisher opening excerpt":
             values["summary_basis"] = "出版方开篇节选"
         values["field_source_urls"] = {key: url for key in values if key != "output_type"}

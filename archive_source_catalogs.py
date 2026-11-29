@@ -168,3 +168,82 @@ def irs_form990_metrics(group, existing):
                      "financial_statement_scope":"申报法人汇总", "irs_period_start":start,
                      "irs_return_member":parts.fragment}
         yield kid, url, key[1:], {**projected, "field_source_urls": dict.fromkeys(projected, url)}
+
+
+def reported_endowment_totals(group, approved, existing):
+    """Display entity-level Schedule D amounts without relabeling named funds."""
+    if not group:
+        return
+    if group["schema"] != "zgclab.irs-schedule-d-endowment-totals.v1":
+        raise ValueError("Unsupported IRS endowment return format")
+    seen = set()
+    for item in group["rows"]:
+        kid, close, url = (item[key] for key in ("kt_id", "period_end", "source_url"))
+        head = item["field_evidence"]
+        history = item["history"]
+        offsets = [entry["relative_period"] for entry in history]
+        old = [r for r in existing if r["kt_id"] == kid and r.get("endowment_reporting_period_end") == close
+               and r.get("source_url") == url]
+        parts = urlsplit(url)
+        if (kid not in approved or (kid, close) in seen or len(old) > 1
+                or date.fromisoformat(close).isoformat() != close or head["period_end"]["quote"] != close
+                or parts.scheme != "https" or parts.netloc != "apps.irs.gov"
+                or not re.fullmatch(r"/pub/epostcard/990/xml/\d{4}/[A-Z0-9_]+\.zip", parts.path)
+                or not re.fullmatch(r"\d+_public\.xml", parts.fragment)
+                or evidence_url(head["period_end"]) != url or evidence_url(head["filer_ein"]) != url
+                or not item["filer"] or not offsets or offsets[0] != 0
+                or offsets != sorted(set(offsets)) or any(type(i) is not int or i not in range(5) for i in offsets)):
+            raise ValueError("Endowment history must match a unique official return and original relative years")
+        values = []
+        for entry in history:
+            offset, amount, ref = (entry[key] for key in ("relative_period","closing_balance_usd","evidence"))
+            locator = "CYEndwmtFundGrp" if offset == 0 else f"CYMinus{offset}YrEndwmtFundGrp"
+            if (type(amount) is not int or amount < 0 or ref["quote"] != str(amount) or evidence_url(ref) != url
+                    or ref["source_sha256"] != head["period_end"]["source_sha256"]
+                    or not ref["pointer"].endswith(f"/irs:{locator}/irs:EndYearBalanceAmt")):
+                raise ValueError("Endowment balance must use its original Schedule D reporting column")
+            label = "本申报期末" if offset == 0 else f"前 {offset} 年期末"
+            values.append(f"{label}　{amount:,} USD")
+        seen.add((kid,close))
+        fields = {"endowment_balance_history": "\n".join(values), "endowment_accounting_scope": "IRS 申报机构捐赠基金汇总"}
+        if old:
+            row, = old
+            row.update(fields)
+            row.setdefault("field_source_urls", {}).update(dict.fromkeys(fields, url))
+        else:
+            fields.update(fund_name="捐赠基金（机构汇总）", endowment_reporting_period_end=close,
+                          endowment_year_end_balance_usd=history[0]["closing_balance_usd"])
+            yield {"kt_id":kid, "source_url":url, **fields, "field_source_urls":dict.fromkeys(fields,url)}
+
+
+def legal_registration_events(group, public_url):
+    """Project filed legal milestones and preserve genuinely separate source dates."""
+    if not group:
+        return
+    if group["schema"] != "zgclab.public-legal-registration-overlay.v1":
+        raise ValueError("Unsupported legal registration format")
+    required = {"kt_id","entity","event_title","event_type","event_date","source_url","jurisdiction","source_channel"}
+    optional = {"effective_date","filing_date","registration_number","document_number"}
+    for row in group["rows"]:
+        values, receipts = dict(row["values"]), row["field_evidence"]
+        source = public_url(values.pop("source_url"))
+        kid = values.pop("kt_id")
+        if (row["tab"] != "T16" or type(kid) is not int or kid != int(row["ktid"])
+                or source != row["source_url"] or not source
+                or not required <= row["values"].keys() or not row["values"].keys() <= required | optional
+                or not re.fullmatch(r"[a-z0-9:-]+", row["observation_key"])):
+            raise ValueError("Legal filing is missing specific registry or issuer provenance")
+        links = {field:evidence_url(receipts[field]) for field in ("entity","event_date",*(optional & values.keys()))}
+        if links["entity"] != source or links["event_date"] != source:
+            raise ValueError("Legal filing entity and date must refer to its own source")
+        for field in ("event_date","effective_date","filing_date"):
+            if field in values and date.fromisoformat(values[field]).isoformat() != values[field]:
+                raise ValueError("Legal event date must retain its original precision")
+        if "filing_date" in values:
+            values["governance_filed_day"] = values.pop("filing_date")
+            links["governance_filed_day"] = links.pop("filing_date")
+        if "document_number" in values:
+            values["registry_document_number"] = values.pop("document_number")
+            links["registry_document_number"] = links.pop("document_number")
+        values["field_source_urls"] = dict(sorted(links.items()))
+        yield kid, source, (row["observation_key"],), values

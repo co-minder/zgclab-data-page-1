@@ -169,3 +169,38 @@ def official_education_event_pages(group, approved, existing, public_url):
             seen.add(key)
             links["schedule_basis"] = url
             yield {"kt_id": kid, **values, "schedule_basis": "主办方活动页标为往期", "field_source_urls": links}
+
+
+def official_academic_forum_series(group, approved, existing, public_url):
+    if not group:
+        return
+    if (group["schema"] != "official_education_scheduled_incidents/v1"
+            or not re.fullmatch(r"[a-f0-9]{64}", group["capture_sha256"])):
+        raise ValueError("Academic forum series requires official source capture")
+    from archive_public_source_additions import evidence_url
+    from urllib.parse import urljoin
+    labels = {"officially_reported_held": "校方档案确认已举办", "official_save_the_date": "校方预告日期"}
+    seen = {(row["kt_id"], row["conference_name"].casefold(), row.get("start_date")) for row in existing}
+    required = {"conference_name","conference_name_en","conference_type","organizers","source_url","start_date"}
+    for row in group["rows"]:
+        kid = int(row["kt_id"])
+        v, refs, route = (row[k] for k in ("values","field_evidence","route_evidence"))
+        status = row["source_fields"]["schedule_status"]
+        day, url = v["start_date"], public_url(v["source_url"])
+        if (row["tab"] != "T15" or kid not in approved or not url
+                or not required <= v.keys() or not v.keys() <= required | {"location"}
+                or v.keys() != refs.keys() or status not in labels
+                or date.fromisoformat(day).isoformat() != day or evidence_url(route["status"]) != url):
+            raise ValueError("Forum edition needs an official event, status and date")
+        links = {field:evidence_url(ref) for field,ref in refs.items()}
+        series = evidence_url(route["series_host"])
+        if (links["organizers"] != series or links["source_url"] != series
+                or urljoin(series, refs["source_url"]["source_literal"]) != url
+                or links["conference_name"] != url or links["start_date"] != url
+                or urlsplit(series).hostname != urlsplit(url).hostname):
+            raise ValueError("Forum edition lacks a matching organizer listing")
+        key = kid, v["conference_name"].casefold(), day
+        if key not in seen:
+            seen.add(key)
+            links["schedule_basis"] = url
+            yield {"kt_id":kid, **v, "schedule_basis":labels[status], "field_source_urls":links}

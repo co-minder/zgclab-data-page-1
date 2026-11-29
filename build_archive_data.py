@@ -1975,6 +1975,8 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("public_forum_agendas", "官方论坛分场排期", "T20", "rows"),
         ("education_event_calendar", "校方专业教育项目日历", "T15", "rows"),
         ("education_organizer_events", "教育研究中心官方活动档案", "T15", "rows"),
+        ("academic_forum_series", "校方区域发展论坛系列档案", "T15", "rows"),
+        ("public_legal_registrations", "官方法人登记与公司细则原件", "T16", "rows"),
         ("official_event_topics", "校方日历和主办方活动页主题", "T15", "rows"),
         ("civic_research", "机构官方教育成果目录与作品页", "T19", "rows"),
         ("crossref", "Crossref DOI 登记", "T19", "rows"),
@@ -1992,6 +1994,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("historical_trademark_profiles", "美国商标历史文献中的组织信息", "T01", "rows"),
         ("audited_financials", "非营利机构审计财报与公立大学校区分表", "T17", "rows"),
         ("irs_form990_financial", "IRS 非营利机构年度财务原件", "T17", "rows"),
+        ("irs_endowment_totals", "IRS 附表 D 捐赠基金历年余额", "T13", "rows"),
         ("education_procurement_contracts", "联邦教育部采购合同原件", "T18", "rows"),
         ("sec_annual", "SEC 历年 10-K 财务指标", "T17", "rows"),
         ("issuer_governance", "发行人章程变更法定申报", "T16", "rows"),
@@ -2167,7 +2170,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         rows = baseline_rows(baseline / filename, tab)
         shared = [row for row in rows if row["kt_id"] not in approved_scope]
         if tab == "T15":
-            from archive_host_calendar import education_scheduled_events, fill_official_event_topics, official_education_event_pages
+            from archive_host_calendar import education_scheduled_events, fill_official_event_topics, official_academic_forum_series, official_education_event_pages
             if agenda:
                 basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
                 fill_event_agendas(published[tab], agenda, digest(basis.encode()))
@@ -2177,6 +2180,19 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             ))
             append_public(published, cells, tab, official_education_event_pages(
                 supplement.get("education_organizer_events"), approved_scope, published[tab], public_url
+            ))
+            append_public(published, cells, tab, official_academic_forum_series(
+                supplement.get("academic_forum_series"), approved_scope, published[tab], public_url
+            ))
+        if tab == "T13":
+            from archive_source_catalogs import reported_endowment_totals
+            if fund_factsheet_fields:
+                basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
+                fill_fund_factsheets(published[tab], fund_factsheet_fields, digest(basis.encode()))
+            if endowment_disclosures:
+                fill_endowment_disclosures(published[tab], endowment_disclosures)
+            append_public(published, cells, tab, reported_endowment_totals(
+                supplement.get("irs_endowment_totals"), approved_scope, published[tab]
             ))
         shown = Counter(row["kt_id"] for row in published[tab])
         for kid in sorted(approved_scope):
@@ -2196,9 +2212,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         if tab == "T08" and retained_job_content:
             basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
             fill_retained_recruitment(published[tab], retained_job_content, digest(basis.encode()), allowed_fields={"job_content"})
-        if tab == "T13" and fund_factsheet_fields:
-            basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
-            fill_fund_factsheets(published[tab], fund_factsheet_fields, digest(basis.encode()))
+
         if tab == "T01" and (official_profiles or founding):
             from archive_official_dates import fill_founding_dates
             basis = digest(f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n".encode())
@@ -2206,8 +2220,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
                 fill_official_identity_profiles(published[tab], official_profiles, basis)
             if founding:
                 fill_founding_dates(published[tab], founding, basis)
-        if tab == "T13" and endowment_disclosures:
-            fill_endowment_disclosures(published[tab], endowment_disclosures)
+
         if risk_dates and tab in risk_dates["existing_table_sha256"]:
             from archive_official_dates import fill_risk_source_dates
             basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
