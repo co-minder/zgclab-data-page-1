@@ -1412,6 +1412,29 @@ def verify_regulatory_automation(value, approved_scope):
             seen.add(row["ktid"])
 
 
+def verify_independent_directory_trial(value, approved_scope):
+    required = {"proof_sha256", "institutions"}
+    metrics = {"source_originals", "rows", "covered_cells", "field_receipts"}
+    if (not isinstance(value, dict) or set(value) != required
+            or not isinstance(value["proof_sha256"], str)
+            or not re.fullmatch(r"[a-f0-9]{64}", value["proof_sha256"])
+            or not isinstance(value["institutions"], list) or not value["institutions"]):
+        raise ValueError("Invalid independent directory trial")
+    seen = set()
+    for case in value["institutions"]:
+        if (not isinstance(case, dict) or set(case) != {"ktid", "before", "after", "direct_originals", "leads"}
+                or type(case["ktid"]) is not int or case["ktid"] not in approved_scope or case["ktid"] in seen
+                or any(type(case[key]) is not int or case[key] < 0 for key in ("direct_originals", "leads"))):
+            raise ValueError("Independent directory trial is outside its approved scope")
+        for stage in (case["before"], case["after"]):
+            if stage is not None and (
+                    not isinstance(stage, dict) or set(stage) != metrics
+                    or any(type(stage[key]) is not int or stage[key] < 0 for key in metrics)
+                    or stage["covered_cells"] > min(15, stage["rows"])):
+                raise ValueError("Invalid independently verified cold start measurements")
+        seen.add(case["ktid"])
+
+
 def verified_rsi_progress(path, root, approved_scope, cells, sources):
     progress = json.loads(path.read_bytes())
     delivery_bytes = (root / "delivery.json").read_bytes()
@@ -1459,6 +1482,8 @@ def verified_rsi_progress(path, root, approved_scope, cells, sources):
         verify_epa_docket_trial(progress["epa_docket_trial"], approved_scope)
     if "regulatory_automation" in progress:
         verify_regulatory_automation(progress["regulatory_automation"], approved_scope)
+    if "independent_directory_trial" in progress:
+        verify_independent_directory_trial(progress["independent_directory_trial"], approved_scope)
     return progress
 
 
@@ -1503,7 +1528,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None):
     index_body = "\n".join(index_lines) + "\n"
     files["rsi.js"] = rsi_index(index_body, summary)
     if "rsi_progress" in summary:
-        for report in ("authority_catalog_trial", "epa_docket_trial", "regulatory_automation"):
+        for report in ("authority_catalog_trial", "epa_docket_trial", "regulatory_automation", "independent_directory_trial"):
             summary["rsi_progress"].pop(report, None)
     files["index.js"] = index_body + SUMMARY + literal(summary) + ";\n"
 

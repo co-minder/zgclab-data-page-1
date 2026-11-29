@@ -1564,6 +1564,25 @@
       "按核准名册定位法院包。扫描件按固定页数上限读取，每条字段保留页号和 OCR 位置。");
   }
 
+  function rsiIndependentDirectoryTrial(proof) {
+    if (!proof || !Array.isArray(proof.institutions)) return "";
+    function outcome(before, after, key) {
+      return (before ? rsiNumber(before[key]) : "未完成") + " → " +
+        (after ? rsiNumber(after[key]) : "未完成");
+    }
+    var rows = proof.institutions.map(function (row) {
+      return rsiRow(rsiInstitution(String(row.ktid)), [
+        rsiNumber(row.direct_originals), rsiNumber(row.leads),
+        outcome(row.before, row.after, "source_originals"),
+        outcome(row.before, row.after, "covered_cells"),
+        outcome(row.before, row.after, "field_receipts")
+      ]);
+    });
+    return rsiSection("rsi-independent-directory-trial", "公开目录冷启动复测",
+      rsiTable("公开目录冷启动复测", ["机构", "目录原件", "目录线索", "合格来源前后", "有数据子表前后", "有据字段前后"], rows),
+      "同一批机构、同一官网入口，使用零条历史资料。前后两次为独立试跑，正式档案按上方覆盖统计。");
+  }
+
   function renderRsiView() {
     updateShellCrumb();
     var snapshot = window.ZGCLAB_RSI_VERIFIED || archiveVerification();
@@ -1620,6 +1639,7 @@
     html += rsiAuthorityCatalogTrial(progress.authority_catalog_trial);
     html += rsiEpaDocketTrial(progress.epa_docket_trial);
     html += rsiRegulatoryAutomation(progress.regulatory_automation);
+    html += rsiIndependentDirectoryTrial(progress.independent_directory_trial);
     html += rsiSourceFieldLineage(snapshot.source_field_lineage);
     html += rsiLatestRound(rounds[rounds.length - 1], labels);
     html += rsiRoundHistory(rounds, ids.length * TABS.length);
