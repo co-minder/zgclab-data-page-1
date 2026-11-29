@@ -9,7 +9,8 @@ def evidence_url(ref):
     parsed = urlsplit(url)
     if (parsed.scheme != "https" or not parsed.hostname or parsed.username
             or not re.fullmatch(r"[a-f0-9]{64}", ref.get("sha256", ref.get("source_sha256", "")))
-            or not ref.get("xpath", ref.get("locator")) or not ref.get("quote", ref.get("literal"))):
+            or not ref.get("xpath", ref.get("locator", ref.get("pointer")))
+            or not ref.get("quote", ref.get("literal", ref.get("source_literal")))):
         raise ValueError("A supplemental field must have a locatable official original")
     return url
 
@@ -45,7 +46,7 @@ def managed_funds(group, approved, existing):
         if values["source_url"] not in {links["source_url"], links["fund_name"]}:
             raise ValueError("Fund disclosure must cite the fund name or its official directory")
         seen.add(key)
-        output = {field: values[field] for field in basic}
+        output = {field: values[field] for field in ("fund_name", "fund_management_body", "source_url")}
         if "investment_approver" in values:
             approval = values["investment_approver"]
             if not ("documented sub-adviser approval" in approval or notes.get("approval_scope") == "2020-21 award only"):
@@ -54,6 +55,27 @@ def managed_funds(group, approved, existing):
             links["fund_specific_decision"] = links.pop("investment_approver")
         output.update(kt_id=kid, source_urls=list(dict.fromkeys((values["source_url"], *links.values()))), field_source_urls=links)
         yield output
+
+
+def merge_education_replay(previous, replay):
+    """Keep the source-backed collaboration sidecar while merging exact award observations."""
+    if replay is None:
+        return previous
+    family = "IES official award and project registry"
+    if replay["source_family"] != family or set(replay) != {"audit", "rows", "source_family"}:
+        raise ValueError("Native award replay does not match the IES source schema")
+    records = {}
+    for group in (previous, replay):
+        seen = set()
+        for record in group.get("rows", ()):
+            key = int(record["ktid"]), record["award_id"]
+            if key in seen:
+                raise ValueError("IES batch contains a repeated recipient and award")
+            seen.add(key)
+            if key in records and records[key] != record:
+                raise ValueError("The same IES award has a different sealed observation")
+            records[key] = record
+    return {**previous, "source_family": family, "rows": list(records.values())}
 
 
 def education_awards(group, approved, existing):
@@ -108,12 +130,17 @@ def education_awards(group, approved, existing):
 
 def education_partnerships(group, awards, existing):
     index = {(row["kt_id"], row["ies_award_id"]): row for row in awards}
+    originals = {(int(row["ktid"]), row["award_id"]): row["source_sha256"] for row in group.get("rows", ())}
     seen = {(row["kt_id"], row.get("source_url")) for row in existing}
     for item in group.get("collaborations", ()):
         kid, award, source = int(item["ktid"]), item["award_id"], item["source_url"]
         match = index[kid, award]
         fields = ("party_a", "party_b", "project_title", "cooperation_status")
+        source_digest = originals[kid, award]
         if (source != match["source_url"] or (kid, source) in seen
+                or item["source_sha256"] != source_digest
+                or item["award_period_context"]["sha256"] != source_digest
+                or any(item["field_evidence"][field]["sha256"] != source_digest for field in fields)
                 or item["project_title"] != match["ies_project_title"] or item["party_a"] == item["party_b"]
                 or evidence_url(item["award_period_context"]) != source
                 or any(not item[field] or evidence_url(item["field_evidence"][field]) != source for field in fields)):
@@ -127,3 +154,80 @@ def education_partnerships(group, awards, existing):
             ("party_a", "party_b", "project_name", "project_award_period", "cooperation_status"), source
         )
         yield output
+
+
+def issuer_subsidiaries(group, approved, existing):
+    """Keep issuer registration jurisdiction and reporting date distinct from ownership fields."""
+    exact = {}
+    for row in existing:
+        exact.setdefault((row["kt_id"], row["entity_name"]), []).append(row)
+    seen = {(kid, name.casefold().strip()) for kid, name in exact}
+    updated = set()
+
+    def fields_for(item, business_fields):
+        kid = item["kt_id"]
+        values = item["values"]
+        evidence = item["field_evidence"]
+        if (type(kid) is not int or kid not in approved or item["tab"] != "T12"
+                or values.keys() != business_fields or evidence.keys() != business_fields
+                or any(not isinstance(value, str) or not value.strip() for value in values.values())):
+            raise ValueError("Unexpected issuer subsidiary fields")
+        day = item["source_fields"]["subsidiary_disclosure_as_of"]
+        if date.fromisoformat(day).isoformat() != day:
+            raise ValueError("Subsidiary disclosure date must be an exact calendar day")
+        evidence = {**evidence, "subsidiary_disclosure_as_of": item["source_field_evidence"]["subsidiary_disclosure_as_of"]}
+        links = {key: evidence_url(refs[0]) for key, refs in evidence.items()}
+        return {**values, "subsidiary_disclosure_as_of": day}, links
+
+    for item in group.get("existing_field_fills", ()):
+        key = (item["kt_id"], item["existing_entity_name"])
+        targets = exact.get(key, ())
+        if (len(targets) != 1 or key in updated
+                or targets[0].get("incorporation_jurisdiction") or targets[0].get("subsidiary_disclosure_as_of")):
+            raise ValueError("Registration evidence must fill an exact existing subsidiary")
+        values, links = fields_for(item, {"incorporation_jurisdiction"})
+        row, = targets
+        row.update(values)
+        row.setdefault("field_source_urls", {}).update(links)
+        updated.add(key)
+    for item in group.get("rows", ()):
+        fields = {"entity_name", "incorporation_jurisdiction", "control_basis", "source_url"}
+        if "intermediate_controller" in item["values"]:
+            fields.add("intermediate_controller")
+        values, links = fields_for(item, fields)
+        kid = item["kt_id"]
+        key = (kid, values["entity_name"].casefold().strip())
+        if (key in seen or values["control_basis"] != "subsidiary"
+                or values["source_url"] != links["entity_name"]):
+            raise ValueError("Issuer exhibit does not support a distinct listed subsidiary")
+        seen.add(key)
+        yield dict(kt_id=kid, **values, source_urls=[values["source_url"]], field_source_urls=links)
+
+
+def unit_directory_updates(delivery, group, baseline_sha):
+    if group is None:
+        return {}
+    units = [row for row in delivery if row["tab"] == "T06"]
+    if (group["schema"] != "zgclab.t06-scoped-parent-section-proof.v1"
+            or group["w82"]["sha256"] != baseline_sha or group["w82"]["total"] != len(units)):
+        raise ValueError("Unit directory requires its exact archive baseline")
+    output = {}
+    for item in group["existing_only_patches"]:
+        matches = [row for row in units if row["ktid"] == int(item["ktid"])
+                   and row["fields"].get("dept_name_en") == item["target_dept_name_en"]
+                   and row["fields"].get("source_url") == item["target_source_url"]]
+        if item["tab"] != "T06" or len(matches) != 1 or id(matches[0]) in output:
+            raise ValueError("Unit directory must match one distinct existing department")
+        row, = matches
+        values, evidence = item["patch"], item["field_evidence"]
+        if (not values or not values.keys() <= {"dept_function", "parent_unit_name"}
+                or values.keys() != evidence.keys()):
+            raise ValueError("Unexpected unit directory fields")
+        links = {}
+        for field, value in values.items():
+            if row["fields"].get(field) or not isinstance(value, str) or not value.strip() or not evidence[field]:
+                raise ValueError("Unit directory may fill an empty field with source evidence")
+            urls = [evidence_url(ref) for ref in evidence[field]]
+            links[field] = urls[0]
+        output[id(row)] = values, links
+    return output

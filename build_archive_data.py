@@ -1176,8 +1176,9 @@ def federal_subgrant_rows(group, approved_scope):
     return [row for _, _, row in projected.values()]
 
 
-def read_delivery(root, preview, updates=(), subgrants=None, host_schedules=None):
+def read_delivery(root, preview, updates=(), subgrants=None, host_schedules=None, unit_directories=None):
     from archive_host_calendar import host_calendar
+    from archive_public_source_additions import unit_directory_updates
     delivery_bytes = (root / "delivery.json").read_bytes()
     manifest = json.loads(delivery_bytes)
     sums = manifest["files"]
@@ -1206,6 +1207,7 @@ def read_delivery(root, preview, updates=(), subgrants=None, host_schedules=None
     announcements = partnership_announcements(root, sums, receipts)
     overlay, new_funders = original_field_updates(root, sums, approved_scope, delivery, updates)
     calendar = host_calendar(delivery, host_schedules, digest(delivery_bytes))
+    unit_fields = unit_directory_updates(delivery, unit_directories, digest(delivery_bytes))
     for row in delivery:
         kid, tab = row["ktid"], row["tab"]
         key = f"{kid}/{tab}"
@@ -1249,8 +1251,8 @@ def read_delivery(root, preview, updates=(), subgrants=None, host_schedules=None
                     projection[field] = display_value(value)
                 projection.setdefault("field_source_urls", {}).update(links)
                 projection["source_channel"] = "、".join(channels)
-            if schedule := calendar.pop(id(row), None):
-                values, links = schedule
+            if source_patch := calendar.pop(id(row), None) or unit_fields.pop(id(row), None):
+                values, links = source_patch
                 projection.update(values)
                 projection.setdefault("field_source_urls", {}).update(links)
             published[tab].append(projection)
@@ -1259,7 +1261,7 @@ def read_delivery(root, preview, updates=(), subgrants=None, host_schedules=None
     for key, cell in cells.items():
         if count(cell["rows"]) != counts[key]:
             raise ValueError("Coverage and accepted rows do not agree")
-    if overlay or calendar:
+    if overlay or calendar or unit_fields:
         raise ValueError("A supplemental field update has no published record")
     new_funders.extend(federal_subgrant_rows(subgrants or {}, approved_scope))
     for row in new_funders:
@@ -1847,7 +1849,7 @@ def verified_rsi_progress(path, root, approved_scope, cells, sources):
 
 def build(root, baseline, output, preview=False, rsi_progress=None, funding_proof=None, funding_proof_sha256=None,
           customer_tables=None, customer_tables_sha256=None, federal_subgrant_observations=None,
-          federal_subgrant_sha256=None):
+          federal_subgrant_sha256=None, ies_award_observations=None, ies_award_sha256=None):
     from archive_customer_tables import FILES as EXTRA_FILES, extension_tables, read_supplement
     root, baseline, output = [p.resolve() for p in (root, baseline, output)]
     if (output in (root, baseline) or output.is_relative_to(root) or output.is_relative_to(HERE)
@@ -1861,14 +1863,23 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         supplement["federal_subgrants"] = subgrants
     approved_scope, cells, published, sources = read_delivery(
         root, preview, supplement.get("original_field_updates", ()), supplement.get("federal_subgrants"),
-        supplement.get("host_schedules")
+        supplement.get("host_schedules"), supplement.get("unit_directories")
     )
-    from archive_public_source_additions import append_public, education_awards, education_partnerships, managed_funds
-    ies = supplement.get("ies_awards", {})
+    from archive_public_source_additions import (
+        append_public, education_awards, education_partnerships, issuer_subsidiaries, managed_funds, merge_education_replay
+    )
+    ies = merge_education_replay(
+        supplement.get("ies_awards", {}), read_supplement(ies_award_observations, ies_award_sha256)
+    )
+    if ies:
+        supplement["ies_awards"] = ies
     awards = list(education_awards(ies, approved_scope, published["T11"]))
     append_public(published, cells, "T11", awards)
     append_public(published, cells, "T14", education_partnerships(ies, awards, published["T14"]))
     append_public(published, cells, "T13", managed_funds(supplement.get("managed_funds", {}), approved_scope, published["T13"]))
+    append_public(published, cells, "T12", issuer_subsidiaries(
+        supplement.get("issuer_subsidiaries", {}), approved_scope, published["T12"]
+    ))
     index = (baseline / "index.js").read_text(encoding="utf-8")
     entries = [int(m.group(1)) for line in index.splitlines() if (m := ENTRY.match(line))]
     if len(entries) != len(APPROVED_IDS) or set(entries) != APPROVED_IDS:
@@ -1901,6 +1912,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("federal_subgrants", "联邦转拨资助披露", "T11", "rows"),
         ("ies_awards", "教育科学研究所项目库", "T11", "rows"),
         ("managed_funds", "基金发行人事实资料与校方基金规则", "T13", "rows"),
+        ("issuer_subsidiaries", "年报附表的子公司与注册地", "T12", "rows"),
     ):
         group = supplement.get(name)
         if group is None:
@@ -1914,6 +1926,10 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         schedules = host_schedules["whole_event_schedules"]
         source_extensions.append({"label": "主办方年度会历", "tab": "T15", "records": len(schedules),
                                   "institutions": len({item["target"]["ktid"] for item in schedules})})
+    if directory := supplement.get("unit_directories"):
+        rows = directory["existing_only_patches"]
+        source_extensions.append({"label": "院系与研究中心官方目录", "tab": "T06", "records": len(rows),
+                                  "institutions": len({item["ktid"] for item in rows})})
     if source_extensions:
         summary["source_extensions"] = source_extensions
     translations = {}
@@ -2012,11 +2028,14 @@ def main():
     parser.add_argument("--customer-tables-sha256")
     parser.add_argument("--federal-subgrant-observations", type=Path)
     parser.add_argument("--federal-subgrant-sha256")
+    parser.add_argument("--ies-award-observations", type=Path)
+    parser.add_argument("--ies-award-sha256")
     args = parser.parse_args()
     try:
         report = build(args.delivery, args.baseline, args.output, args.preview, args.rsi_progress,
                        args.funding_proof, args.funding_proof_sha256, args.customer_tables, args.customer_tables_sha256,
-                       args.federal_subgrant_observations, args.federal_subgrant_sha256)
+                       args.federal_subgrant_observations, args.federal_subgrant_sha256,
+                       args.ies_award_observations, args.ies_award_sha256)
     except (KeyError, ValueError, TypeError, OSError) as exc:
         parser.exit(1, f"Archive release refused: {exc}\n")
     print(json.dumps(report, ensure_ascii=False, sort_keys=True))

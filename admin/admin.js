@@ -112,7 +112,7 @@
         f("dept_function_zh", "部门职能（中文）", "textarea", { width: 300, rows: 3 }),
         f("dept_function", "部门职能（来源内容）", "textarea", { width: 300, rows: 3 }),
         f("tag", "标签", "tags", { width: 200 }),
-        f("parent_unit_name", "直属上级（组织图）", "text", { width: 190 }),
+        f("parent_unit_name", "上级单位", "text", { width: 190 }),
         f("chart_as_of", "图载时点", "date", { width: 116 }),
         f("chart_period_label", "图载期间", "text", { width: 116 })
       ],
@@ -850,6 +850,7 @@
     if (def.code === "T14" && T14_ANNOUNCEMENT_FIELDS[key]) return T14_ANNOUNCEMENT_FIELDS[key];
     if (def.code === "T15" && T15_HOST_FIELDS[key]) return T15_HOST_FIELDS[key];
     if (def.code === "T13" && T13_DISCLOSURE_FIELDS[key]) return T13_DISCLOSURE_FIELDS[key];
+    if (def.code === "T12" && T12_EXHIBIT_FIELDS[key]) return T12_EXHIBIT_FIELDS[key];
     if (def.code === "T11" && T11_SUBGRANT_FIELDS[key]) return T11_SUBGRANT_FIELDS[key];
     if (COMMON_FIELDS[key]) {
       if (key === "source_url" && def.sourceLabel) {
@@ -869,6 +870,11 @@
     project_name: f("project_name", "项目名称", "text", { width: 200 }),
     project_award_period: f("project_award_period", "项目资助期", "text", { width: 212 }),
     project_announced_day: f("project_announced_day", "公告日期", "date", { width: 112 })
+  };
+
+  var T12_EXHIBIT_FIELDS = {
+    incorporation_jurisdiction: f("incorporation_jurisdiction", "申报列示的注册辖区", "text", { width: 180 }),
+    subsidiary_disclosure_as_of: f("subsidiary_disclosure_as_of", "子公司附表基准日", "date", { width: 140 })
   };
 
   var T13_DISCLOSURE_FIELDS = {
@@ -895,7 +901,7 @@
     if (!verified || !rows || !rows.length) return columns;
     var extra = def.code === "T14" ? T14_ANNOUNCEMENT_FIELDS :
       def.code === "T11" ? T11_SUBGRANT_FIELDS : def.code === "T15" ? T15_HOST_FIELDS :
-      def.code === "T13" ? T13_DISCLOSURE_FIELDS : null;
+      def.code === "T13" ? T13_DISCLOSURE_FIELDS : def.code === "T12" ? T12_EXHIBIT_FIELDS : null;
     if (!extra) return columns;
     var labels = Object.keys(extra).filter(function (key) {
       return rows.some(function (row) { return row[key] && row.field_source_urls && validLink(row.field_source_urls[key]); });
