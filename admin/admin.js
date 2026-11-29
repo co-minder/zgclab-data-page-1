@@ -1583,6 +1583,22 @@
       "同一批机构、同一官网入口，使用零条历史资料。前后两次为独立试跑，正式档案按上方覆盖统计。");
   }
 
+  function rsiNewsroomTrial(proof) {
+    if (!proof || !Array.isArray(proof.institutions)) return "";
+    var labels = Object.fromEntries(TABS.map(function (tab) { return [tab.code, tab.label]; }));
+    var rows = proof.institutions.map(function (row) {
+      return rsiRow(rsiInstitution(String(row.ktid)), [
+        rsiNumber(row.feeds), rsiNumber(row.originals),
+        row.status === "verified" ? rsiNumber(row.business_rows) : "未完成",
+        rsiNumber(row.field_receipts),
+        row.tabs.length ? esc(row.tabs.map(function (tab) { return labels[tab] || tab; }).join("、")) : "—"
+      ]);
+    });
+    return rsiSection("rsi-newsroom-trial", "官方新闻订阅复测",
+      rsiTable("官方新闻订阅复测", ["机构", "订阅", "新闻原件", "原件支持的试跑记录", "字段凭据", "子表"], rows),
+      "从已批准的机构域名发现官方新闻订阅。采集原件和入表结果分别统计。");
+  }
+
   function renderRsiView() {
     updateShellCrumb();
     var snapshot = window.ZGCLAB_RSI_VERIFIED || archiveVerification();
@@ -1640,6 +1656,7 @@
     html += rsiEpaDocketTrial(progress.epa_docket_trial);
     html += rsiRegulatoryAutomation(progress.regulatory_automation);
     html += rsiIndependentDirectoryTrial(progress.independent_directory_trial);
+    html += rsiNewsroomTrial(progress.newsroom_trial);
     html += rsiSourceFieldLineage(snapshot.source_field_lineage);
     html += rsiLatestRound(rounds[rounds.length - 1], labels);
     html += rsiRoundHistory(rounds, ids.length * TABS.length);

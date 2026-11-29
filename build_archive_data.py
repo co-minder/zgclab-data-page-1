@@ -1435,6 +1435,27 @@ def verify_independent_directory_trial(value, approved_scope):
         seen.add(case["ktid"])
 
 
+def verify_newsroom_trial(value, approved_scope):
+    if (not isinstance(value, dict) or set(value) != {"proof_sha256", "institutions"}
+            or not isinstance(value["proof_sha256"], str)
+            or not re.fullmatch(r"[a-f0-9]{64}", value["proof_sha256"])
+            or not isinstance(value["institutions"], list) or not value["institutions"]):
+        raise ValueError("Invalid newsroom trial")
+    seen = set()
+    metrics = {"feeds", "originals", "business_rows", "field_receipts"}
+    for case in value["institutions"]:
+        if (not isinstance(case, dict) or set(case) != metrics | {"ktid", "status", "tabs"}
+                or type(case["ktid"]) is not int or case["ktid"] not in approved_scope or case["ktid"] in seen
+                or case["status"] not in {"verified", "incomplete"}
+                or any(type(case[k]) is not int or case[k] < 0 for k in metrics)
+                or not isinstance(case["tabs"], list) or case["tabs"] != sorted(set(case["tabs"]))
+                or any(not re.fullmatch(r"T(?:0[1-9]|1[0-5])", tab) for tab in case["tabs"])
+                or len(case["tabs"]) > case["business_rows"]
+                or (case["status"] == "incomplete" and any(case[k] for k in ("business_rows", "field_receipts")))):
+            raise ValueError("Newsroom trial differs from its approved institutions or evidence")
+        seen.add(case["ktid"])
+
+
 def verified_rsi_progress(path, root, approved_scope, cells, sources):
     progress = json.loads(path.read_bytes())
     delivery_bytes = (root / "delivery.json").read_bytes()
@@ -1484,6 +1505,8 @@ def verified_rsi_progress(path, root, approved_scope, cells, sources):
         verify_regulatory_automation(progress["regulatory_automation"], approved_scope)
     if "independent_directory_trial" in progress:
         verify_independent_directory_trial(progress["independent_directory_trial"], approved_scope)
+    if "newsroom_trial" in progress:
+        verify_newsroom_trial(progress["newsroom_trial"], approved_scope)
     return progress
 
 
@@ -1528,7 +1551,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None):
     index_body = "\n".join(index_lines) + "\n"
     files["rsi.js"] = rsi_index(index_body, summary)
     if "rsi_progress" in summary:
-        for report in ("authority_catalog_trial", "epa_docket_trial", "regulatory_automation", "independent_directory_trial"):
+        for report in ("authority_catalog_trial", "epa_docket_trial", "regulatory_automation", "independent_directory_trial", "newsroom_trial"):
             summary["rsi_progress"].pop(report, None)
     files["index.js"] = index_body + SUMMARY + literal(summary) + ";\n"
 
