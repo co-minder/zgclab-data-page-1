@@ -204,3 +204,33 @@ def official_academic_forum_series(group, approved, existing, public_url):
             seen.add(key)
             links["schedule_basis"] = url
             yield {"kt_id":kid, **v, "schedule_basis":labels[status], "field_source_urls":links}
+
+
+def community_education_events(group, approved, existing, public_url):
+    if not group:
+        return
+    if group.get("schema") != "official_community_education_events/v1":
+        raise ValueError("Unexpected public event catalog schema")
+    seen = {(row["kt_id"], row["source_url"]) for row in existing}
+    required = {"conference_name", "conference_type", "start_date", "end_date", "schedule_basis", "source_url"}
+    for item in group["rows"]:
+        kid, values = item["kt_id"], item["values"]
+        if kid not in approved:
+            continue
+        url = public_url(values["source_url"])
+        origin = urlsplit(url or "")
+        catalog = urlsplit(item["catalog_url"])
+        first, last = values["start_date"], values["end_date"]
+        if (not url or origin.netloc not in {"academy.openai.com", "forum.openai.com"}
+                or catalog.netloc != origin.netloc or catalog.scheme != "https"
+                or catalog.path != "/public/events" or catalog.query != "state=past"
+                or not re.fullmatch(r"/public/(?:clubs/[a-z0-9-]+/)?events/[a-z0-9-]+", origin.path)
+                or not required <= values.keys() <= required | {"location"}
+                or not date.fromisoformat(first).isoformat() == first <= last == date.fromisoformat(last).isoformat()
+                or any(not re.fullmatch(r"[a-f0-9]{64}", item[k]) for k in ("source_sha256", "catalog_sha256"))):
+            raise ValueError("Public event fields require a matching organizer detail page")
+        key = kid, url
+        if key not in seen:
+            seen.add(key)
+            yield {"kt_id": kid, **values, "source_url": url,
+                   "field_source_urls": {name: url for name in sorted(values)}}

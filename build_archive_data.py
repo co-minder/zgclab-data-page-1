@@ -1976,6 +1976,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("education_event_calendar", "校方专业教育项目日历", "T15", "rows"),
         ("education_organizer_events", "教育研究中心官方活动档案", "T15", "rows"),
         ("academic_forum_series", "校方区域发展论坛系列档案", "T15", "rows"),
+        ("community_education_events", "主办方公开教育与社区活动目录", "T15", "rows"),
         ("public_legal_registrations", "官方法人登记与公司细则原件", "T16", "rows"),
         ("official_event_topics", "校方日历和主办方活动页主题", "T15", "rows"),
         ("civic_research", "机构官方教育成果目录与作品页", "T19", "rows"),
@@ -2170,7 +2171,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         rows = baseline_rows(baseline / filename, tab)
         shared = [row for row in rows if row["kt_id"] not in approved_scope]
         if tab == "T15":
-            from archive_host_calendar import education_scheduled_events, fill_official_event_topics, official_academic_forum_series, official_education_event_pages
+            from archive_host_calendar import community_education_events, education_scheduled_events, fill_official_event_topics, official_academic_forum_series, official_education_event_pages
             if agenda:
                 basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
                 fill_event_agendas(published[tab], agenda, digest(basis.encode()))
@@ -2183,6 +2184,9 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             ))
             append_public(published, cells, tab, official_academic_forum_series(
                 supplement.get("academic_forum_series"), approved_scope, published[tab], public_url
+            ))
+            append_public(published, cells, tab, community_education_events(
+                supplement.get("community_education_events"), approved_scope, published[tab], public_url
             ))
         if tab == "T13":
             from archive_source_catalogs import reported_endowment_totals
