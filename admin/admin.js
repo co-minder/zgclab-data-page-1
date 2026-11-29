@@ -1,4 +1,4 @@
-/* 机构档案 · 前端模块（M2.P1 列表 + M2.P2 15 个标签详情）
+/* 机构档案 · 前端模块（M2.P1 列表 + M2.P2 子表详情）
  * 纯静态、无外部依赖；路由入口：window.ZGCLAB_ADMIN(route, params)
  * route = "list" → 机构列表；route = "<kt_id>" → 机构详情；route = "rsi" → 探索进度
  * 演示数据存于 localStorage，已核验表的本次草稿仅存于内存。
@@ -9,6 +9,7 @@
 
   var STORAGE_KEY = "zgclab.admin.v1";
   var PAGE_SIZE = 20;
+  var HISTORICAL_RSI_TAB_COUNT = 15;
   var WATERMARK_USER = "admin";
   var WATERMARK_IP = "127.0.0.1";
 
@@ -36,7 +37,7 @@
     registry_source_urls: { key: "registry_source_urls", label: "登记与章程原件", type: "url", width: 205, common: true }
   };
 
-  /* 15 个标签，顺序固定 T01 → T15；columns 严格按设计文档 5.3 */
+  /* 子表按档案代码排序；columns 决定可见列与显示顺序。 */
   var TABS = [
     {
       code: "T01", label: "基本信息", globalName: "ZGCLAB_INST_T01", file: "T01_basic.js",
@@ -263,6 +264,62 @@
         f("participants", "参会人员", "text", { width: 180 })
       ],
       columns: ["conference_name", "conference_type", "organization_roles", "topic", "start_date", "end_date", "location", "organizers", "participant_organizations", "participants", "source_url"]
+    },
+    {
+      code: "T16", label: "登记沿革", globalName: "ZGCLAB_INST_T16", file: "T16_registration_event.js",
+      fields: [
+        f("entity", "登记实体", "text", { required: true, width: 200 }),
+        f("event_type", "登记事项", "text", { width: 140 }),
+        f("jurisdiction", "登记辖区", "text", { width: 140 }),
+        f("event_date", "事项日期", "date", { width: 120 }),
+        f("registration_number", "登记编号", "text", { width: 155 })
+      ],
+      columns: ["entity", "event_type", "jurisdiction", "event_date", "registration_number", "source_url"]
+    },
+    {
+      code: "T17", label: "财务与机构规模", globalName: "ZGCLAB_INST_T17", file: "T17_financial_metric.js",
+      fields: [
+        f("metric", "指标", "text", { required: true, width: 180 }),
+        f("value", "指标值", "text", { width: 135 }),
+        f("unit", "单位", "text", { width: 100 }),
+        f("period_end", "报告期末", "date", { width: 120 }),
+        f("filing_type", "申报类型", "text", { width: 150 })
+      ],
+      columns: ["metric", "value", "unit", "period_end", "filing_type", "source_url"]
+    },
+    {
+      code: "T18", label: "资助与合同明细", globalName: "ZGCLAB_INST_T18", file: "T18_funding_transaction.js",
+      fields: [
+        f("transaction_kind", "明细类型", "text", { required: true, width: 125 }),
+        f("program", "资助或合同项目", "text", { width: 205 }),
+        f("counterparty", "往来方", "text", { width: 170 }),
+        f("amount", "金额", "text", { width: 130 }),
+        f("currency", "币种", "text", { width: 85 }),
+        f("period", "期间", "text", { width: 130 })
+      ],
+      columns: ["transaction_kind", "program", "counterparty", "amount", "currency", "period", "source_url"]
+    },
+    {
+      code: "T19", label: "研究成果", globalName: "ZGCLAB_INST_T19", file: "T19_research_output.js",
+      fields: [
+        f("title", "成果名称", "text", { required: true, width: 240 }),
+        f("output_type", "成果类型", "text", { width: 130 }),
+        f("published_date", "发布日期", "date", { width: 120 }),
+        f("authors", "作者", "text", { width: 185 }),
+        f("summary", "摘要", "textarea", { width: 275, rows: 3 })
+      ],
+      columns: ["title", "output_type", "published_date", "authors", "summary", "source_url"]
+    },
+    {
+      code: "T20", label: "会议议程", globalName: "ZGCLAB_INST_T20", file: "T20_event_session.js",
+      fields: [
+        f("event_name", "会议名称", "text", { required: true, width: 175 }),
+        f("session_name", "议程名称", "text", { required: true, width: 205 }),
+        f("session_date", "议程日期", "date", { width: 120 }),
+        f("start_time", "开始时间", "text", { width: 115 }),
+        f("end_time", "结束时间", "text", { width: 115 })
+      ],
+      columns: ["event_name", "session_name", "session_date", "start_time", "end_time", "source_url"]
     }
   ];
 
@@ -375,7 +432,7 @@
   function coverageText(inst) {
     if (!inst || inst.coverage == null) return "";
     var c = inst.coverage;
-    var total = inst.coverage_total != null ? inst.coverage_total : 15;
+    var total = inst.coverage_total != null ? inst.coverage_total : snapshotTabs(archiveVerification()).length;
     if (typeof c === "number") return c + "/" + total;
     if (Array.isArray(c)) return c.length + "/" + total;
     if (typeof c === "object") {
@@ -498,6 +555,20 @@
     return window.ZGCLAB_ARCHIVE_VERIFIED || {};
   }
 
+  function snapshotTabs(snapshot) {
+    var index = snapshot.institutions || {};
+    var declared = Array.isArray(snapshot.table_codes) ? snapshot.table_codes : [];
+    var discovered = new Set(declared);
+    Object.keys(index).forEach(function (id) {
+      Object.keys(index[id] || {}).forEach(function (code) { discovered.add(code); });
+    });
+    return TABS.filter(function (def, i) { return i < HISTORICAL_RSI_TAB_COUNT || discovered.has(def.code); });
+  }
+
+  function tabAvailable(def) {
+    return Array.isArray(window[def.globalName]) || snapshotTabs(archiveVerification()).includes(def);
+  }
+
   function verifiedCell(ktId, code) {
     var institution = (archiveVerification().institutions || {})[String(ktId)];
     return institution && institution[code];
@@ -615,7 +686,7 @@
   function renderDetailTab(opts) {
     var token = ++renderToken;
     var def = TAB_BY_CODE[activeTab];
-    if (!getInstitution(currentKtId) || Array.isArray(window[def.globalName])) {
+    if (!getInstitution(currentKtId) || !tabAvailable(def) || Array.isArray(window[def.globalName])) {
       renderCurrent(opts);
       return;
     }
@@ -726,7 +797,7 @@
   function buildListHtml() {
     var total = allInstitutions().length;
     return '<div class="zga-page">' +
-      '<div class="zga-page-head"><div><h1>机构档案</h1><p>' + total + ' 家重点机构 · 15 类子表 · 静态演示数据</p></div>' +
+      '<div class="zga-page-head"><div><h1>机构档案</h1><p>' + total + ' 家重点机构 · ' + TABS.length + ' 类子表 · 静态演示数据</p></div>' +
       '<a class="zga-btn zga-btn-sm" href="#/admin/rsi">RSI 探索进度</a></div>' +
       '<section class="zga-card">' +
         '<div class="zga-list-toolbar">' +
@@ -1191,6 +1262,8 @@
     } else if (opts.tabStatus === "failed") {
       tabBody = '<div class="zga-card zga-error" role="alert"><p>所选子表加载失败。</p>' +
         '<button type="button" class="zga-btn zga-btn-primary" data-act="retry-tab">重新加载</button></div>';
+    } else if (!tabAvailable(def)) {
+      tabBody = '<div class="zga-card zga-loading" role="status">此快照尚未包含该栏目。</div>';
     } else {
       var rows = getRows(currentKtId, def.code);
       var entries = rowsWithKeys(rows);
@@ -1264,9 +1337,10 @@
     return Number.isSafeInteger(value) && value >= 0 ? value.toLocaleString("zh-CN") : "—";
   }
 
-  function rsiSummarize(index, ids) {
+  function rsiSummarize(index, ids, auditedTabs) {
+    auditedTabs = auditedTabs || snapshotTabs({ institutions: index });
     var total = { rows: 0, covered: 0, na: 0, missing: 0, complete: 0, gaps: 0 };
-    var tabs = TABS.map(function (tab) {
+    var tabs = auditedTabs.map(function (tab) {
       var result = { tab: tab, rows: 0, covered: 0, na: 0, missing: 0, complete: 0, gaps: 0 };
       ids.forEach(function (id) {
         var cell = (index[id] || {})[tab.code] || {};
@@ -1320,7 +1394,7 @@
       esc(institution.name || id) + '</a>';
   }
 
-  function rsiRoundHistory(rounds, cells) {
+  function rsiRoundHistory(rounds, institutionCount) {
     if (!rounds.length) {
       return rsiSection("rsi-rounds", "迭代记录", '<p class="zga-rsi-empty">此快照暂无轮次记录。</p>');
     }
@@ -1332,6 +1406,9 @@
     }
     var rows = rounds.map(function (round, i) {
       var prev = rounds[i - 1] || {};
+      var tableCount = Number.isSafeInteger(round.table_count) && round.table_count > 0
+        ? round.table_count : HISTORICAL_RSI_TAB_COUNT;
+      var cells = institutionCount * tableCount;
       var missing = Number.isSafeInteger(round.covered_cells) && Number.isSafeInteger(round.not_applicable_cells)
         ? cells - round.covered_cells - round.not_applicable_cells : null;
       var numbers = [rsiNumber(round.rows) + change(round.rows, prev.rows),
@@ -1673,15 +1750,16 @@
     var progress = snapshot.rsi_progress || {};
     var rounds = Array.isArray(progress.rounds) ? progress.rounds : [];
     var labels = Object.assign({}, RSI_SOURCE_LABELS, progress.source_labels);
+    var auditedTabs = snapshotTabs(snapshot);
     var html = '<div class="zga-page zga-rsi"><div class="zga-page-head"><div><h1>RSI 探索进度</h1>' +
-      (ids.length ? '<p>' + rsiNumber(ids.length) + ' 家机构 · ' + rsiNumber(ids.length * TABS.length) +
+      (ids.length ? '<p>' + rsiNumber(ids.length) + ' 家机构 · ' + rsiNumber(ids.length * auditedTabs.length) +
         ' 个机构 × 栏目</p>' : '') +
       '</div><a class="zga-btn zga-btn-sm" href="#/admin/institutions">机构档案</a></div>';
     if (!ids.length) {
       mount(html + '<section class="zga-card zga-rsi-section"><p class="zga-rsi-empty">此快照暂无已验证的机构档案进度。</p></section></div>');
       return;
     }
-    var coverage = rsiSummarize(index, ids);
+    var coverage = rsiSummarize(index, ids, auditedTabs);
     var total = coverage.total;
     var sources = Object.entries(snapshot.source_tables || {});
     function isTyped(entry) { return entry[1].typed === true || Boolean(entry[1].by_ktid); }
@@ -1697,7 +1775,7 @@
     var chain = '<ol class="zga-rsi-chain">' +
       stage("原件采集归档", archives.length || null, "类", sourceRows(archives), "条归档记录") +
       stage("结构化中间表", typed.length || null, "张", sourceRows(typed), "条原始观测") +
-      stage("交付子表", TABS.length, "张", total.rows, "条已核验记录") + '</ol>';
+      stage("交付子表", auditedTabs.length, "张", total.rows, "条已核验记录") + '</ol>';
     var kpis = [["有记录", total.covered], ["已核实不适用", total.na], ["空栏", total.missing],
       ["各行重点字段齐", total.complete]];
     var measures = '<dl class="zga-rsi-metrics">' + kpis.map(function (item) {
@@ -1728,7 +1806,7 @@
     html += rsiNewsroomTrial(progress.newsroom_trial);
     html += rsiSourceFieldLineage(snapshot.source_field_lineage);
     html += rsiLatestRound(rounds[rounds.length - 1], labels);
-    html += rsiRoundHistory(rounds, ids.length * TABS.length);
+    html += rsiRoundHistory(rounds, ids.length);
     html += rsiCollectionMatrix(progress.collection_by_institution || {}, ids,
       archives.map(function (entry) { return entry[0]; }), labels);
     html += rsiJobFieldRouting(progress.job_field_routing || {});
@@ -2008,10 +2086,11 @@
     var instName = inst && inst.name ? inst.name : String(currentKtId);
     var allSelected = preset === "all";
     var currentCode = allSelected ? "" : (preset && TAB_BY_CODE[preset] ? preset : activeTab);
+    var availableTabs = TABS.filter(tabAvailable);
     var note = allSelected
-      ? "全部更新：对该机构 15 类子表全部发起数据更新。"
+      ? "全部更新：对该机构 " + availableTabs.length + " 类子表全部发起数据更新。"
       : "针对「" + (TAB_BY_CODE[currentCode] ? TAB_BY_CODE[currentCode].label : "当前标签") + "」子表发起数据更新。";
-    var scopes = TABS.map(function (def) {
+    var scopes = availableTabs.map(function (def) {
       var checked = allSelected || def.code === currentCode;
       return '<label class="zga-scope-item"><input type="checkbox" name="scope" value="' + def.code + '"' + (checked ? " checked" : "") + '>' + esc(def.label) + '</label>';
     }).join("");

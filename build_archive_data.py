@@ -1642,7 +1642,9 @@ def verified_rsi_progress(path, root, approved_scope, cells, sources):
     return progress
 
 
-def build(root, baseline, output, preview=False, rsi_progress=None, funding_proof=None, funding_proof_sha256=None):
+def build(root, baseline, output, preview=False, rsi_progress=None, funding_proof=None, funding_proof_sha256=None,
+          customer_tables=None, customer_tables_sha256=None):
+    from archive_customer_tables import FILES as EXTRA_FILES, extension_tables, read_supplement
     root, baseline, output = [p.resolve() for p in (root, baseline, output)]
     if (output in (root, baseline) or output.is_relative_to(root) or output.is_relative_to(HERE)
             or any((p / ".git").exists() for p in [output, *output.parents])):
@@ -1680,6 +1682,19 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             visible_tabs[kid] += int(shown[kid] > 0)
         shared = [row for row in rows if row["kt_id"] not in approved_scope]
         files[filename] = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
+    extra = extension_tables(root, json.loads((root / "delivery.json").read_bytes())["files"],
+                             approved_scope, authenticated_file, public_url,
+                             read_supplement(customer_tables, customer_tables_sha256))
+    for tab, name in EXTRA_FILES.items():
+        rows = extra[tab]
+        shown = Counter(row["kt_id"] for row in rows)
+        for kid in approved_scope:
+            n = shown[kid]
+            summary["institutions"][kid][tab] = {"verified": n, "shown": n, "passages": 0, "reviewed": 0,
+                                                 "status": "filled" if n else "collection_gap", "missing": [], "partial": []}
+            visible_tabs[kid] += int(n > 0)
+        files[f"{tab}_{name}.js"] = f"window.ZGCLAB_INST_{tab} = {literal(rows)};\n"
+    summary["additional_tables"] = {tab: len(rows) for tab, rows in extra.items()}
     index_lines = []
     for line in index.splitlines():
         m = ENTRY.match(line)
@@ -1700,7 +1715,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         with tempfile.NamedTemporaryFile(dir=output, mode="w", encoding="utf-8", delete=False) as tmp:
             tmp.write(data)
         Path(tmp.name).replace(output / name)
-    return {"institutions": len(approved_scope), "shown": sum(len(x) for x in published.values()), "source_tables": len(sources)}
+    return {"institutions": len(approved_scope), "shown": sum(len(x) for x in published.values()), "source_tables": len(sources), "additional_tables": summary["additional_tables"]}
 
 
 def main():
@@ -1712,10 +1727,12 @@ def main():
     parser.add_argument("--rsi-progress", type=Path)
     parser.add_argument("--funding-proof", type=Path)
     parser.add_argument("--funding-proof-sha256")
+    parser.add_argument("--customer-tables", type=Path)
+    parser.add_argument("--customer-tables-sha256")
     args = parser.parse_args()
     try:
         report = build(args.delivery, args.baseline, args.output, args.preview, args.rsi_progress,
-                       args.funding_proof, args.funding_proof_sha256)
+                       args.funding_proof, args.funding_proof_sha256, args.customer_tables, args.customer_tables_sha256)
     except (KeyError, ValueError, TypeError, OSError) as exc:
         parser.exit(1, f"Archive release refused: {exc}\n")
     print(json.dumps(report, ensure_ascii=False, sort_keys=True))
