@@ -900,6 +900,10 @@
     funding_agency: f("funding_agency", "联邦授予机构", "text", {width: 190}),
     funding_report_action_date: f("funding_report_action_date", "转拨申报所列日期", "date", {width: 170}),
     funding_award_year: f("funding_award_year", "授予年份", "text", {width: 130}),
+    funding_signed_date: f("funding_signed_date", "主授予签署日", "date", {width: 135}),
+    funding_total_outlay: f("funding_total_outlay", "累计支出（USD）", "text", {width: 155}),
+    funding_assistance_listing: f("funding_assistance_listing", "联邦资助目录名称", "text", {width: 210}),
+    funding_assistance_code: f("funding_assistance_code", "联邦资助目录编号", "text", {width: 150}),
     funding_reports_for_same_award: f("funding_reports_for_same_award", "同一转拨申报数", "text", {width: 160})
   };
 

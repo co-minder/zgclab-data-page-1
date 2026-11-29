@@ -1864,7 +1864,8 @@ def verified_rsi_progress(path, root, approved_scope, cells, sources):
 
 def build(root, baseline, output, preview=False, rsi_progress=None, funding_proof=None, funding_proof_sha256=None,
           customer_tables=None, customer_tables_sha256=None, federal_subgrant_observations=None,
-          federal_subgrant_sha256=None, ies_award_observations=None, ies_award_sha256=None):
+          federal_subgrant_sha256=None, ies_award_observations=None, ies_award_sha256=None,
+          prime_award_observations=None, prime_award_sha256=None):
     from archive_customer_tables import FILES as EXTRA_FILES, extension_tables, read_supplement
     root, baseline, output = [p.resolve() for p in (root, baseline, output)]
     if (output in (root, baseline) or output.is_relative_to(root) or output.is_relative_to(HERE)
@@ -1883,7 +1884,8 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
     from archive_public_source_additions import (
         append_public, cordis_partnerships, education_awards, education_partnerships, education_transaction,
         filed_institutional_holdings,
-        historical_trademark_profiles, issuer_subsidiaries, managed_funds, merge_education_replay, recruitment_programs
+        historical_trademark_profiles, issuer_subsidiaries, managed_funds, merge_education_replay,
+        prime_award_transactions, recruitment_programs
     )
     ies = merge_education_replay(
         supplement.get("ies_awards", {}), read_supplement(ies_award_observations, ies_award_sha256)
@@ -1980,6 +1982,12 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         records = repository["records"]
         source_extensions.append({"label": "机构成果库与研究成果官方目录", "tab": "T19", "records": len(records),
                                   "institutions": len({item["fields"]["kt_id"] for item in records})})
+    prime_awards = list(prime_award_transactions(
+        read_supplement(prime_award_observations, prime_award_sha256) or [], approved_scope
+    ))
+    if prime_awards:
+        source_extensions.append({"label": "联邦主授予官方详情", "tab": "T18", "records": len(prime_awards),
+                                  "institutions": len({row["kt_id"] for row in prime_awards})})
     if source_extensions:
         summary["source_extensions"] = source_extensions
     translations = {}
@@ -2020,6 +2028,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         files[filename] = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
     funding_details = federal_subgrant_rows(subgrants or {}, approved_scope, transactions=True)
     funding_details.extend(education_transaction(award) for award in awards)
+    funding_details.extend(prime_awards)
     extra = extension_tables(root, json.loads((root / "delivery.json").read_bytes())["files"],
                              approved_scope, authenticated_file, public_url, supplement,
                              funding_details=funding_details)
@@ -2093,12 +2102,15 @@ def main():
     parser.add_argument("--federal-subgrant-sha256")
     parser.add_argument("--ies-award-observations", type=Path)
     parser.add_argument("--ies-award-sha256")
+    parser.add_argument("--prime-award-observations", type=Path)
+    parser.add_argument("--prime-award-sha256")
     args = parser.parse_args()
     try:
         report = build(args.delivery, args.baseline, args.output, args.preview, args.rsi_progress,
                        args.funding_proof, args.funding_proof_sha256, args.customer_tables, args.customer_tables_sha256,
                        args.federal_subgrant_observations, args.federal_subgrant_sha256,
-                       args.ies_award_observations, args.ies_award_sha256)
+                       args.ies_award_observations, args.ies_award_sha256,
+                       args.prime_award_observations, args.prime_award_sha256)
     except (KeyError, ValueError, TypeError, OSError) as exc:
         parser.exit(1, f"Archive release refused: {exc}\n")
     print(json.dumps(report, ensure_ascii=False, sort_keys=True))

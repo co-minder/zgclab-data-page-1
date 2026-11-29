@@ -162,6 +162,44 @@ def education_transaction(award):
     return row
 
 
+def prime_award_transactions(observations, approved):
+    """One direct award per record, with cumulative obligation and outlay in separate fields."""
+    seen = set()
+    labels = {"grant": "联邦直接拨款", "cooperative_agreement": "联邦合作协议"}
+    for item in observations:
+        kid, award, source = item["kt_id"], item["award_id"], item["source_url"]
+        obligation, outlay = item["obligation_usd"], item.get("outlay_usd")
+        signed, start, end = item["signed_date"], item["performance_start"], item["performance_end"]
+        key = (kid, award)
+        if (type(kid) is not int or kid not in approved or key in seen
+                or not re.fullmatch(r"ASST_[A-Z]+_[A-Za-z0-9_.-]+_\d{3,4}", award)
+                or not re.fullmatch(r"https://api\.usaspending\.gov/api/v2/awards/\d+/?", source)
+                or not re.fullmatch(r"[a-f0-9]{64}", item["source_sha256"])
+                or item["instrument"] not in labels or not item["awarding_agency"] or start > end
+                or not all(date.fromisoformat(day).isoformat() == day for day in (signed, start, end))
+                or not re.fullmatch(r"-?\d+\.\d{2}", obligation)):
+            raise ValueError("Primary award requires an exact agency original, amount and report dates")
+        if outlay is not None and not re.fullmatch(r"-?\d+\.\d{2}", outlay):
+            raise ValueError("Primary award outlay must retain a separate exact USD amount")
+        seen.add(key)
+        row = {
+            "kt_id": kid, "source_url": source, "transaction_kind": labels[item["instrument"]],
+            "counterparty": item["awarding_agency"], "funding_transaction_id": award,
+            "amount": obligation, "currency": "USD", "funding_amount_basis": "累计义务金额",
+            "period": f"{start} 至 {end}", "funding_signed_date": signed,
+        }
+        for field, source_field in (
+            ("funding_agency", "funding_agency"), ("funding_total_outlay", "outlay_usd"),
+            ("funding_assistance_listing", "assistance_listing_title"), ("funding_assistance_code", "assistance_listing_code"),
+        ):
+            if source_field in item:
+                row[field] = item[source_field]
+        row["field_source_urls"] = dict.fromkeys((field for field in row if field not in {
+            "kt_id", "source_url", "transaction_kind", "currency", "funding_amount_basis"
+        }), source)
+        yield row
+
+
 def education_partnerships(group, awards, existing):
     index = {(row["kt_id"], row["ies_award_id"]): row for row in awards}
     originals = {(int(row["ktid"]), row["award_id"]): row["source_sha256"] for row in group.get("rows", ())}
