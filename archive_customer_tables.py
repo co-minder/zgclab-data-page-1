@@ -212,14 +212,7 @@ def original_mapped_rows(root, sums, read_signed, supplement, batch, tab):
     candidates = supplement.get(batch, {}).get("rows", [])
     if not candidates:
         return
-    names = {ref["dataset"] for row in candidates for ref in row["original_sources"]}
-    if not names <= ORIGINAL_CHANNELS.keys():
-        raise ValueError("Unknown original table for institution activity")
-    originals = {}
-    for name in names:
-        path = f"source-tables/{name}.csv"
-        csv_rows = csv.DictReader(io.StringIO(read_signed(root, sums, path).decode("utf-8-sig")))
-        originals[name] = {(int(row["ktid"]), row["source_id"]): row["url"] for row in csv_rows}
+    originals = original_source_index(root, sums, read_signed, candidates)
     for row in candidates:
         event = row["values"]
         required = {"T16": ("entity", "event_title", "event_type"),
@@ -231,12 +224,30 @@ def original_mapped_rows(root, sums, read_signed, supplement, batch, tab):
                 or any(event.get(k) is None or event[k] == "" for k in (*required[tab], "source_url"))
                 or RESTRICTED.search(event.get("event_title") or event.get("title") or event.get("program") or event.get("session_name") or "")):
             raise ValueError("Published row must bind its expected public original fields")
-        channels = set()
-        for ref in row["original_sources"]:
-            if originals[ref["dataset"]].get((row["kt_id"], ref["source_id"])) != ref["url"]:
-                raise ValueError("Activity no longer matches its original table record")
-            channels.add(ORIGINAL_CHANNELS[ref["dataset"]])
-        yield row, sorted(channels)
+        yield row, original_channels(originals, row)
+
+
+def original_source_index(root, sums, read_signed, candidates):
+    names = {ref["dataset"] for row in candidates for ref in row["original_sources"]}
+    if not names <= ORIGINAL_CHANNELS.keys():
+        raise ValueError("Unknown original table for institution activity")
+    originals = {}
+    for name in names:
+        path = f"source-tables/{name}.csv"
+        csv_rows = csv.DictReader(io.StringIO(read_signed(root, sums, path).decode("utf-8-sig")))
+        originals[name] = {(int(row["ktid"]), row["source_id"]): row["url"] for row in csv_rows}
+    return originals
+
+
+def original_channels(originals, row):
+    channels = set()
+    for ref in row["original_sources"]:
+        if originals[ref["dataset"]].get((row["kt_id"], ref["source_id"])) != ref["url"]:
+            raise ValueError("Record no longer matches its original table entry")
+        channels.add(ORIGINAL_CHANNELS[ref["dataset"]])
+    if not channels:
+        raise ValueError("Record requires at least one original table entry")
+    return sorted(channels)
 
 
 def read_supplement(path, checksum):

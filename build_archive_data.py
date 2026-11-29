@@ -996,7 +996,86 @@ def add_partnership_announcement(row, projection, announcements):
     projection.setdefault("field_source_urls", {}).update(links)
 
 
-def read_delivery(root, preview):
+def original_column_identity(row):
+    if row["tab"] == "T11":
+        return funding_record_key(row)
+    if stable := row.get("rsi_record_identity"):
+        return funding_receipt_key(stable)
+    name = str(row["fields"].get("fund_name") or "").casefold().strip()
+    return (row["ktid"], row["tab"], (name,))
+
+
+def original_field_updates(root, sums, scope, delivery, updates):
+    """Project batch fields by exact posting or archive identity with per-field links."""
+    from archive_customer_tables import original_channels, original_source_index
+
+    originals = original_source_index(root, sums, authenticated_file, updates)
+    existing = {}
+    additions = []
+    allowed_fields = {
+        "T08": {"application_deadline"},
+        "T11": {"funding_time"},
+        "T13": {"investment_preference"},
+    }
+    new_funding_fields = {"funder_name_en", "funder_amount", "assistance_purpose"}
+    for item in updates:
+        tab, kid, fields = item["tab"], item["kt_id"], item["values"]
+        if tab not in allowed_fields or type(kid) is not int or kid not in scope:
+            raise ValueError("Original column update is outside the approved archive scope")
+        channels = original_channels(originals, item)
+        if tab == "T08":
+            match = item["match"]
+            if set(match) != {"job_position", "source_url"}:
+                raise ValueError("Recruitment update requires exact title and posting URL")
+            matching = [row for row in delivery if row["tab"] == tab and row["ktid"] == kid
+                        and all(row["fields"].get(key) == value for key, value in match.items())]
+        else:
+            identity = item["target_record"]
+            matching = [row for row in delivery if row["tab"] == tab and row["ktid"] == kid
+                        and original_column_identity(row) == funding_receipt_key(identity)] if identity else []
+        adding = tab == "T11" and item["target_record"] is None
+        source_url = public_url(fields.get("source_url")) if adding else None
+        fields_to_publish = new_funding_fields if adding else allowed_fields[tab]
+        expected_keys = fields_to_publish | ({"source_url"} if adding else set())
+        if set(fields) != expected_keys or set(item["source_fields"]) != fields_to_publish:
+            raise ValueError("Unexpected fields in original column update")
+        links = {}
+        for field, evidence in item["source_fields"].items():
+            urls = []
+            for ref in evidence:
+                url = public_url(ref.get("source_url", ref.get("url")))
+                sha = ref.get("sha256", ref.get("source_sha256"))
+                locator = ref.get("xpath", ref.get("pointer"))
+                if not url or not sha or not re.fullmatch(r"[a-f0-9]{64}", sha) or not locator:
+                    raise ValueError("Original column update lacks locatable source evidence")
+                urls.append(url)
+            if not urls or not display_value(fields[field]):
+                raise ValueError("Original column update lacks a value or evidence")
+            links[field] = urls[0]
+        if tab == "T08":
+            from datetime import date
+            day = fields["application_deadline"]
+            if date.fromisoformat(day).isoformat() != day:
+                raise ValueError("Application deadline must be a calendar day")
+        if adding:
+            if (not source_url or any(source_url != url for url in links.values()) or
+                    any(row["ktid"] == kid and row["tab"] == tab and
+                        row["fields"].get("source_url") == source_url for row in delivery) or
+                    any(row["kt_id"] == kid and row["source_url"] == source_url for row in additions)):
+                raise ValueError("New grant needs a distinct, exact institutional source")
+            addition = publication_row({"tab": tab, "ktid": kid, "fields": fields,
+                                        "citations": [{"url": source_url}]})
+            addition["field_source_urls"] = {**links, "funder_name": links["funder_name_en"]}
+            addition["source_channel"] = "、".join(channels)
+            additions.append(addition)
+        else:
+            if len(matching) != 1 or id(matching[0]) in existing:
+                raise ValueError(f"Original column update must match one distinct {tab} record")
+            existing[id(matching[0])] = (fields, links, channels)
+    return existing, additions
+
+
+def read_delivery(root, preview, updates=()):
     manifest = json.loads((root / "delivery.json").read_bytes())
     sums = manifest["files"]
     delivery = json.loads(authenticated_file(root, sums, "accepted.json"))
@@ -1022,6 +1101,7 @@ def read_delivery(root, preview):
     control_links = statutory_control_links(root, sums, receipts)
     funders = funding_source_receipts(receipts)
     announcements = partnership_announcements(root, sums, receipts)
+    overlay, new_funders = original_field_updates(root, sums, approved_scope, delivery, updates)
     for row in delivery:
         kid, tab = row["ktid"], row["tab"]
         key = f"{kid}/{tab}"
@@ -1057,12 +1137,28 @@ def read_delivery(root, preview):
                     raise ValueError("A public role has more than one accepted status proof")
                 if matching:
                     projection["staff_status_evidence"] = matching[0]
+            if change := overlay.pop(id(row), None):
+                values, links, channels = change
+                for field, value in values.items():
+                    if projection.get(field) and projection[field] != value:
+                        raise ValueError("Original column update would replace a different published value")
+                    projection[field] = display_value(value)
+                projection.setdefault("field_source_urls", {}).update(links)
+                projection["source_channel"] = "、".join(channels)
             published[tab].append(projection)
     if announcements:
         raise ValueError("A project announcement has no matching published record")
     for key, cell in cells.items():
         if count(cell["rows"]) != counts[key]:
             raise ValueError("Coverage and accepted rows do not agree")
+    if overlay:
+        raise ValueError("An original field update has no published record")
+    for row in new_funders:
+        cell = cells[f"{row['kt_id']}/T11"]
+        if not cell["rows"]:
+            raise ValueError("New funding record requires an existing applicable archive cell")
+        cell["rows"] += 1
+    published["T11"].extend(new_funders)
     sources = source_tables(root, sums, approved_scope, coverage)
     return approved_scope, cells, published, sources
 
@@ -1649,7 +1745,8 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
     if (output in (root, baseline) or output.is_relative_to(root) or output.is_relative_to(HERE)
             or any((p / ".git").exists() for p in [output, *output.parents])):
         raise ValueError("Use a private output directory outside the Git worktree and delivery")
-    approved_scope, cells, published, sources = read_delivery(root, preview)
+    supplement = read_supplement(customer_tables, customer_tables_sha256) or {}
+    approved_scope, cells, published, sources = read_delivery(root, preview, supplement.get("original_field_updates", ()))
     index = (baseline / "index.js").read_text(encoding="utf-8")
     entries = [int(m.group(1)) for line in index.splitlines() if (m := ENTRY.match(line))]
     if len(entries) != len(APPROVED_IDS) or set(entries) != APPROVED_IDS:
@@ -1671,7 +1768,6 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         summary["rsi_progress"]["funding_automation"] = verified_funding_automation(
             funding_proof, funding_proof_sha256, approved_scope,
         )
-    supplement = read_supplement(customer_tables, customer_tables_sha256) or {}
     source_extensions = []
     for name, label, tab, collection in (
         ("fac", "联邦审计工作簿", "T18", "rows"),
@@ -1736,7 +1832,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         files[f"{tab}_{name}.js"] = f"window.ZGCLAB_INST_{tab} = {literal(rows)};\n"
     summary["additional_tables"] = {tab: len(rows) for tab, rows in extra.items()}
     original_three = []
-    for tab, rows in extra.items():
+    for tab, rows in {**published, **extra}.items():
         mapped = [row for row in rows if row.get("source_channel")]
         for channel in ("舆情表", "线索表", "社媒表"):
             matches = [row for row in mapped if channel in row["source_channel"].split("、")]
