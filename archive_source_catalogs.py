@@ -51,8 +51,10 @@ def audited_metrics(group, existing):
 def repository_outputs(group, existing, restricted):
     if not group:
         return
-    if group["schema"] != "zgclab.t19-repository-catalog-pilot.v1" or group["baseline"]["rows"] != len(existing):
-        raise ValueError("Research observations must match the catalog baseline")
+    baseline_rows = group["baseline"]["rows"]
+    if (group["schema"] != "zgclab.t19-repository-catalog-pilot.v1"
+            or type(baseline_rows) is not int or not 0 <= baseline_rows <= len(existing)):
+        raise ValueError("Research observations require their catalog baseline")
     def title_key(title):
         return re.sub(r"\W+", "", title.casefold())
 

@@ -907,6 +907,7 @@
   var T18_DISCLOSURE_FIELDS = {
     recipient: f("recipient", "资金接收方", "text", {width: 185}),
     funding_amount_basis: f("funding_amount_basis", "金额口径", "text", {width: 180}),
+    funding_purpose: f("funding_purpose", "拨款用途", "textarea", {width: 230, rows: 3}),
     funding_transaction_id: f("funding_transaction_id", "公开明细编号", "text", {width: 165}),
     funding_prime_id: f("funding_prime_id", "联邦主奖编号", "text", {width: 165}),
     funding_agency: f("funding_agency", "联邦授予机构", "text", {width: 190}),

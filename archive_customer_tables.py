@@ -87,9 +87,11 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental, *
     for batch, tab, fields, key_fields in (
         ("original_financial", "T17", ("metric", "value", "unit", "period_end", "filing_type", "announcement_date", "period_kind"),
          ("metric", "period_end", "period_kind")),
-        ("original_funding", "T18", ("transaction_kind", "program", "counterparty", "recipient", "amount", "currency", "period", "announcement_date"),
+        ("original_funding", "T18", ("transaction_kind", "program", "counterparty", "recipient", "amount", "currency", "period", "announcement_date",
+            "funding_transaction_id", "funding_amount_basis", "funding_purpose"),
          ("transaction_kind", "program", "period")),
-        ("original_research", "T19", ("title", "output_type", "authors", "summary", "published_date", "publication_period"),
+        ("original_research", "T19", ("title", "output_type", "authors", "summary", "published_date", "publication_period",
+              "summary_basis", "publication_venue"),
          ("source_url",)),
     ):
         for row, channels in original_mapped_rows(root, sums, read_signed, supplemental or {}, batch, tab):
@@ -100,8 +102,11 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental, *
                     and existing.get("period_end") == d["period_end"] and existing.get("value") == d["value"]
                     and existing.get("unit") == d["unit"] for existing in tables[tab].values()):
                 continue
-            add(tab, row["kt_id"], d["source_url"], key, source_channel="、".join(channels),
-                **{field:d[field] for field in fields if field in d})
+            projected = {field: d[field] for field in fields if field in d}
+            source_columns = {"summary_basis", "publication_venue"} & projected.keys() if tab == "T19" else set()
+            if source_columns:
+                projected["field_source_urls"] = {field: d["source_url"] for field in sorted(source_columns)}
+            add(tab, row["kt_id"], d["source_url"], key, source_channel="、".join(channels), **projected)
 
     for row in (supplemental or {}).get("research", {}).get("rows", []):
         values = dict(row["values"])
