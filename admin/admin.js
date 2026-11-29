@@ -2021,34 +2021,44 @@
     }
     var fieldCoverage = snapshot.field_coverage || {};
     var extraRoutes = [
-      ["T16", "舆情的公告标题和正文，线索的官网原链，社媒的机构动态",
-        "识别主体、事项类型、事项日期和公告日期",
-        "登记编号、生效日和申报日期取登记原件或法定申报"],
-      ["T17", "舆情的财报报道，线索的财报链接，社媒的财报发布帖",
-        "抽取指标、数值、单位和报告期，区分期末余额与期间累计",
-        "用审计财报、年报附表补原列单位和合并范围"],
-      ["T18", "舆情的授予报道，线索的资助或合同原链，社媒的授予公告",
-        "抽取双方、项目、金额、币种、期间和款项状态",
-        "用授予或付款披露补金额口径，区分获批和已付款"],
-      ["T19", "舆情的报告发布报道，线索的报告原链，社媒的作品发布帖",
-        "抽取作品名、作者、类型、摘要和发表日期精度",
-        "从成果库、出版页补 DOI、正式发表时间和载体"],
-      ["T20", "舆情的活动报道，线索的议程原链，社媒的活动或分场帖",
-        "一场会议拆出多条分场，分别填名称、日期和起止时间",
-        "用主办方活动页或议程 PDF 补具体排期"]
+      ["T16", "一项机构变更或正式公告",
+        "舆情标题和正文、线索原文链接、官方账号公告",
+        "识别机构、事项类型、发生时间和公告时间",
+        "登记号、生效日和申报日期来自登记记录或法定申报"],
+      ["T17", "一个指标、一个报告期间和一种口径",
+        "舆情财报报道、线索中的财报链接、官方账号发布帖",
+        "提取指标、数值、单位和报告期，区分期末余额与期间累计",
+        "从财报附表取得原列单位和合并范围"],
+      ["T18", "一笔授予、合同或付款披露",
+        "舆情授予报道、线索中的资助或合同链接、官方账号授予公告",
+        "提取双方、项目、金额、币种和期间，区分授予、义务额和实际支出",
+        "从正式授予或付款记录取得授予编号和金额口径"],
+      ["T19", "一项独立发布的研究成果",
+        "舆情发布报道、线索中链接的作品、官方账号成果发布帖",
+        "提取题名、作者、类型和日期，从正文生成中文摘要",
+        "从成果库或出版页取得 DOI、发表载体和正式发表日期"],
+      ["T20", "一场会议中的一个分场",
+        "舆情活动报道、线索中的议程链接、官方账号活动帖或附件",
+        "提取分场名称、日期、起止时间和时区",
+        "从主办方议程页或 PDF 取得排期，结束时间按原件填写"]
     ].filter(function (route) {
       return Number.isInteger((fieldCoverage[route[0]] || {}).original_linked_rows);
     });
     if (extraRoutes.length) {
       html += rsiSection("rsi-original-five-design", "原始三表如何生成新增五表",
-        rsiTable("新增五表的取数规则", ["交付表", "三表入口", "自动提取字段", "原件补采", "三表带动入表", "合计入表"],
+        rsiTable("新增五表的取数规则", ["交付表", "三表入口与记录单位", "加工字段", "原件补采", "三表关联记录", "合计入表", "已使用的原始表"],
           extraRoutes.map(function (route) {
             var counts = fieldCoverage[route[0]];
+            var channels = originalThree.filter(function (item) { return item.tab === route[0]; });
             return rsiRow(esc(route[0] + " " + TAB_BY_CODE[route[0]].label), [
-              esc(route[1]), esc(route[2]), esc(route[3]), rsiNumber(counts.original_linked_rows), rsiNumber(counts.rows)
+              '<strong>' + esc(route[1]) + '</strong><br>' + esc(route[2]),
+              esc(route[3]), esc(route[4]), rsiNumber(counts.original_linked_rows), rsiNumber(counts.rows),
+              channels.length ? channels.map(function (item) {
+                return esc(item.channel) + ' ' + rsiNumber(item.rows) + ' 条';
+              }).join('<br>') : '—'
             ]);
           })),
-        "标题和正文用于识别事项，原始链接用于回溯。三表带动入表包含沿线索取得正式原件后生成的记录，每条只计一次。");
+        "用标题、正文、原文链接和机构编号定位记录。三表关联记录包含直接提取和沿链接回采原件两类，每条交付记录只计一次。同一条记录可关联多张原始表。");
     }
     html += rsiSection("rsi-coverage", "当前覆盖", measures +
       rsiTable("各交付栏覆盖", coverageHeadings, tabRows),
