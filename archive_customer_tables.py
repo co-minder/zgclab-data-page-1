@@ -20,6 +20,8 @@ METRICS = {
     "EarningsPerShareDiluted": "稀释每股收益", "OperatingIncomeLoss": "营业利润",
     "StockholdersEquity": "股东权益", "NetCashProvidedByUsedInOperatingActivities": "经营活动现金流净额",
     "RevenueFromContractWithCustomerExcludingAssessedTax": "营业收入", "Revenues": "收入",
+    "InterestIncomeExpenseNet": "净利息收入",
+    "RevenueFromContractWithCustomerIncludingAssessedTax": "客户合同收入（含征收税费）",
 }
 CIVILIAN_RESEARCH = re.compile(
     r"\b(education|schools?|learning|students?|universit(?:y|ies)|housing|labor|labour|"
@@ -225,14 +227,14 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental, *
                 known_publications.add(key)
     apply_research_abstracts(tables["T19"].values(), (supplemental or {}).get("research_abstracts", {}), public_url)
     apply_research_translations(tables["T19"].values(), (supplemental or {}).get("research_translations", {}))
-    for group in ("issuer_agenda", "issuer_session_transcripts"):
+    for group in ("issuer_agenda", "issuer_session_transcripts", "historical_investor_agendas"):
         for kid, url, values in official_session_rows((supplemental or {}).get(group, {}), public_url):
             add("T20", kid, url, tuple(values[k] for k in ("event_name", "session_name", "session_date", "start_time")), **values)
 
-    for kid, url, key, values in sec_annual_metrics(
-        (supplemental or {}).get("sec_annual"), tables["T17"].values(), METRICS
-    ):
-        add("T17", kid, url, ("sec_annual", *key), **values)
+    annuals = [(supplemental or {}).get("sec_annual"), *(supplemental or {}).get("additional_sec_annual", [])]
+    for group in annuals:
+        for kid, url, key, values in sec_annual_metrics(group, tables["T17"].values(), METRICS):
+            add("T17", kid, url, ("sec_annual", *key), **values)
     for index, row in enumerate(funding_details):
         details = dict(row)
         kid, source = details.pop("kt_id"), details.pop("source_url")
@@ -266,7 +268,7 @@ def civic_research_rows(group, public_url):
 
 
 def discovered_research_rows(group, public_url):
-    if group["schema"] != "zgclab.t19-openai-catalog-pilot.v1":
+    if group["schema"] not in {"zgclab.t19-openai-catalog-pilot.v1", "zgclab.t19-publisher-catalog.v1"}:
         raise ValueError("Unsupported official research catalog format")
     identity = group["identity"]
     homepage = public_url(identity["official_website"])
@@ -298,6 +300,8 @@ def discovered_research_rows(group, public_url):
                     or calendar_date.fromisoformat(date).isoformat() != date):
                 raise ValueError("Research work date requires an explicit original page heading")
             values["publisher_date"] = date
+        if evidence.get("summary", {}).get("summary_basis") == "publisher opening excerpt":
+            values["summary_basis"] = "出版方开篇节选"
         values["field_source_urls"] = {key: url for key in values if key != "output_type"}
         yield kid, url, values
 

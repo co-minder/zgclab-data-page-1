@@ -1971,6 +1971,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("sessions", "主办方独立议程 PDF", "T20", None),
         ("issuer_agenda", "发行人活动排期原件", "T20", "rows"),
         ("issuer_session_transcripts", "主办方公开分场实录", "T20", "rows"),
+        ("historical_investor_agendas", "公开投资者会议排期", "T20", "rows"),
         ("education_event_calendar", "校方专业教育项目日历", "T15", "rows"),
         ("official_event_topics", "校方日历和主办方活动页主题", "T15", "rows"),
         ("civic_research", "机构官方教育成果目录与作品页", "T19", "rows"),
@@ -2007,6 +2008,13 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             raise ValueError("Official research catalog exceeds the archive scope")
         source_extensions.append({"label": "机构官网研究目录自动发现", "tab": "T19", "records": len(rows),
                                   "institutions": len(ids)})
+    other_annuals = [row for group in supplement.get("additional_sec_annual", []) for row in group["rows"]]
+    if other_annuals:
+        ids = {row["ktid"] for row in other_annuals}
+        if not ids <= approved_scope:
+            raise ValueError("Annual disclosure sources exceed the archive scope")
+        source_extensions.append({"label": "新增机构 SEC 年报财务指标", "tab": "T17",
+                                  "records": len(other_annuals), "institutions": len(ids)})
     if host_schedules := supplement.get("host_schedules"):
         schedules = host_schedules["whole_event_schedules"]
         source_extensions.append({"label": "主办方年度会历", "tab": "T15", "records": len(schedules),
