@@ -1870,7 +1870,8 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
           gleif_observations=None, gleif_sha256=None,
           named_project_observations=None, named_project_sha256=None,
           agenda_observations=None, agenda_sha256=None,
-          profile_observations=None, profile_sha256=None):
+          profile_observations=None, profile_sha256=None,
+          founding_observations=None, founding_sha256=None):
     from archive_customer_tables import FILES as EXTRA_FILES, extension_tables, read_supplement
     root, baseline, output = [p.resolve() for p in (root, baseline, output)]
     if (output in (root, baseline) or output.is_relative_to(root) or output.is_relative_to(HERE)
@@ -2064,6 +2065,22 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         source_extensions.append({"label": "IRS 捐赠基金报告期末余额与政策", "tab": "T13",
                                   "records": len(endowment_disclosures),
                                   "institutions": len({row["ktid"] for row in endowment_disclosures})})
+    risk_dates = supplement.get("official_risk_dates")
+    if risk_dates:
+        if risk_dates["raw_observations_sha256"] != delivery_checksums["raw-observations/policy_findings.jsonl"]:
+            raise ValueError("Official risk dates require the same raw public findings")
+        if not {r["tab"] for r in risk_dates["rows"]} <= {"T02", "T03", "T04", "T05"}:
+            raise ValueError("Unexpected target for public source dates")
+        for tab in ("T02", "T03", "T04", "T05"):
+            matches = {(r["kt_id"], r["key_source_url"]) for r in risk_dates["rows"] if r["tab"] == tab}
+            if matches:
+                source_extensions.append({"label": "官方文档、公告与处理日期", "tab": tab, "records": len(matches),
+                                          "institutions": len({kid for kid, _ in matches})})
+    founding = read_supplement(founding_observations, founding_sha256)
+    if founding:
+        rows = founding["rows"]
+        source_extensions.append({"label": "机构沿革与成立原件", "tab": "T01", "records": len(rows),
+                                  "institutions": len({row["kt_id"] for row in rows})})
     if source_extensions:
         summary["source_extensions"] = source_extensions
     translations = {}
@@ -2113,11 +2130,19 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         if tab == "T13" and fund_factsheet_fields:
             basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
             fill_fund_factsheets(published[tab], fund_factsheet_fields, digest(basis.encode()))
-        if tab == "T01" and official_profiles:
-            basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
-            fill_official_identity_profiles(published[tab], official_profiles, digest(basis.encode()))
+        if tab == "T01" and (official_profiles or founding):
+            from archive_official_dates import fill_founding_dates
+            basis = digest(f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n".encode())
+            if official_profiles:
+                fill_official_identity_profiles(published[tab], official_profiles, basis)
+            if founding:
+                fill_founding_dates(published[tab], founding, basis)
         if tab == "T13" and endowment_disclosures:
             fill_endowment_disclosures(published[tab], endowment_disclosures)
+        if risk_dates and tab in risk_dates["existing_table_sha256"]:
+            from archive_official_dates import fill_risk_source_dates
+            basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
+            fill_risk_source_dates(tab, published[tab], risk_dates, digest(basis.encode()), public_url)
         files[filename] = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
     funding_details = federal_subgrant_rows(subgrants or {}, approved_scope, transactions=True)
     funding_details.extend(education_transaction(award) for award in awards)
@@ -2207,6 +2232,8 @@ def main():
     parser.add_argument("--agenda-sha256")
     parser.add_argument("--profile-observations", type=Path)
     parser.add_argument("--profile-sha256")
+    parser.add_argument("--founding-observations", type=Path)
+    parser.add_argument("--founding-sha256")
     args = parser.parse_args()
     try:
         report = build(args.delivery, args.baseline, args.output, args.preview, args.rsi_progress,
@@ -2218,7 +2245,8 @@ def main():
                        args.gleif_observations, args.gleif_sha256,
                        args.named_project_observations, args.named_project_sha256,
                        args.agenda_observations, args.agenda_sha256,
-                       args.profile_observations, args.profile_sha256)
+                       args.profile_observations, args.profile_sha256,
+                       args.founding_observations, args.founding_sha256)
     except (KeyError, ValueError, TypeError, OSError) as exc:
         parser.exit(1, f"Archive release refused: {exc}\n")
     print(json.dumps(report, ensure_ascii=False, sort_keys=True))

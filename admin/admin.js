@@ -860,6 +860,7 @@
     if (def.code === "T19" && T19_REPOSITORY_FIELDS[key]) return T19_REPOSITORY_FIELDS[key];
     if (def.code === "T10" && T10_PROXY_FIELDS[key]) return T10_PROXY_FIELDS[key];
     if (def.code === "T11" && T11_SUBGRANT_FIELDS[key]) return T11_SUBGRANT_FIELDS[key];
+    if (key === "source_document_dates") return RISK_DATE_FIELDS[key];
     if (COMMON_FIELDS[key]) {
       if (key === "source_url" && def.sourceLabel) {
         return Object.assign({}, COMMON_FIELDS[key], { label: def.sourceLabel });
@@ -974,7 +975,27 @@
     prime_awarding_agency: f("prime_awarding_agency", "联邦授予机构", "text", { width: 195 })
   };
 
+  var RISK_DATE_FIELDS = {
+    source_document_dates: f("source_document_dates", "原件日期与口径", "text", {width: 240})
+  };
+
+  var RISK_DATE_LABELS = {
+    report_document_date: "报告所载日期",
+    source_document_date: "文档所载日期",
+    records_schedule_case_closure_date: "档案处置案件结案日",
+    report_publication_date: "报告发布日期",
+    regulatory_document_date: "监管文书日期",
+    decision_document_date: "决定文书日期",
+    historical_audit_as_of_date: "历史审计基准日",
+    regulatory_order_effective_date: "监管命令生效日",
+    regulatory_order_public_notice_date: "命令公告日",
+    regulatory_order_termination_date: "监管命令终止日",
+    regulatory_order_termination_notice_date: "终止公告日",
+    regulatory_decision_issue_date: "监管决定签发日"
+  };
+
   function supplementalFieldDefinitions(def) {
+    if (["T02", "T03", "T04", "T05"].indexOf(def.code) >= 0) return RISK_DATE_FIELDS;
     return {T14: T14_ANNOUNCEMENT_FIELDS, T11: T11_SUBGRANT_FIELDS, T15: T15_HOST_FIELDS,
       T13: T13_DISCLOSURE_FIELDS, T12: T12_EXHIBIT_FIELDS, T10: T10_PROXY_FIELDS, T08: T08_PROGRAM_FIELDS, T01: T01_PROFILE_FIELDS,
       T16: T16_GOVERNANCE_FIELDS, T17: T17_AUDIT_FIELDS, T18: T18_DISCLOSURE_FIELDS, T19: T19_REPOSITORY_FIELDS}[def.code];
@@ -997,6 +1018,14 @@
   function renderField(def, row, key, verified) {
     var value = row[key];
     if (key === "source_url" && (verified || value == null) && row.source_urls) value = row.source_urls;
+    if (key === "source_document_dates" && Array.isArray(value)) {
+      return value.filter(function (entry) {
+        return RISK_DATE_LABELS[entry.kind] && validLink(entry.url);
+      }).map(function (entry) {
+        return '<div>' + esc(RISK_DATE_LABELS[entry.kind]) + ' <a href="' + esc(entry.url) +
+          '" target="_blank" rel="noopener noreferrer">' + esc(entry.day) + '</a></div>';
+      }).join("");
+    }
     var field = resolveField(def, key);
     var content = cellHtml(value, field);
     if (verified && key === "kt_establish_time" && value && validLink(row.founding_source_url)) {
@@ -1085,6 +1114,19 @@
     if (value && validLink(dateSource)) {
       content = '<a href="' + esc(dateSource) + '" target="_blank" rel="noopener noreferrer">' +
         esc(value) + '</a>';
+    }
+    if (verified && key === "kt_establish_time" && row.founding_date_basis) {
+      var foundingLabel = {
+        issuer_declared_legal_formation: "申报所载法律设立日",
+        issuer_declared_legal_incorporation: "申报所载法人设立日",
+        issuer_declared_organization_founding: "机构沿革所载创立年份",
+        issuer_declared_institution_formation_by_merger: "合并成立年份",
+        irs_public_return_declared_formation_year: "税表所载成立年份",
+        issuer_declared_corporate_founding: "官方沿革所载创立日",
+        charter_declared_legal_incorporation: "章程所载法人设立日",
+        issuer_declared_nonprofit_organization_founding: "非营利机构成立年份"
+      }[row.founding_date_basis];
+      if (foundingLabel) content += '<br><small class="zga-muted">' + esc(foundingLabel) + '</small>';
     }
     return content;
   }
