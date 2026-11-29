@@ -917,6 +917,8 @@
   };
 
   var T19_REPOSITORY_FIELDS = {
+    publisher_date: f("publisher_date", "原件页首日期", "date", {width: 140}),
+    summary_zh: f("summary_zh", "原摘要中文译文", "textarea", {width: 275, rows: 3}),
     updated_date: f("updated_date", "原件更新日期", "date", {width: 140}),
     doi: f("doi", "DOI", "text", { width: 185 }),
     publication_venue: f("publication_venue", "发表载体", "text", { width: 225 })
@@ -1016,7 +1018,8 @@
     if (!extra) return columns;
     var labels = Object.keys(extra).filter(function (key) {
       return rows.some(function (row) {
-        return row[key] && (def.code === "T18" || (row.field_source_urls && validLink(row.field_source_urls[key])));
+        return row[key] && (def.code === "T18" || key === "summary_zh" ||
+          (row.field_source_urls && validLink(row.field_source_urls[key])));
       });
     });
     return labels.length ? columns.slice(0, 2).concat(labels, columns.slice(2)) : columns;

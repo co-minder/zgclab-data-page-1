@@ -1997,6 +1997,13 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         if not ids <= approved_scope:
             raise ValueError("Supplemental source exceeds the archive scope")
         source_extensions.append({"label": label, "tab": tab, "records": len(rows), "institutions": len(ids)})
+    if discovered_research := supplement.get("discovered_research"):
+        rows = [row for group in discovered_research["catalogs"] for row in group["rows"]]
+        ids = {row["ktid"] for row in rows}
+        if not ids <= approved_scope:
+            raise ValueError("Official research catalog exceeds the archive scope")
+        source_extensions.append({"label": "机构官网研究目录自动发现", "tab": "T19", "records": len(rows),
+                                  "institutions": len(ids)})
     if host_schedules := supplement.get("host_schedules"):
         schedules = host_schedules["whole_event_schedules"]
         source_extensions.append({"label": "主办方年度会历", "tab": "T15", "records": len(schedules),

@@ -2,6 +2,7 @@
 import csv
 from datetime import date as calendar_date
 from hashlib import sha256
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 import io
 import json
@@ -215,6 +216,14 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental, *
             add(tab, kid, url, key, **values)
     for kid, url, values in civic_research_rows((supplemental or {}).get("civic_research", {}), public_url):
         add("T19", kid, url, (url.rstrip("/"),), **values)
+    known_publications = {(row["kt_id"], row["source_url"].rstrip("/")) for row in tables["T19"].values()}
+    for group in (supplemental or {}).get("discovered_research", {}).get("catalogs", []):
+        for kid, url, values in discovered_research_rows(group, public_url):
+            key = (kid, url.rstrip("/"))
+            if key not in known_publications:
+                add("T19", kid, url, (key[1],), **values)
+                known_publications.add(key)
+    apply_research_translations(tables["T19"].values(), (supplemental or {}).get("research_translations", {}))
     for group in ("issuer_agenda", "issuer_session_transcripts"):
         for kid, url, values in official_session_rows((supplemental or {}).get(group, {}), public_url):
             add("T20", kid, url, tuple(values[k] for k in ("event_name", "session_name", "session_date", "start_time")), **values)
@@ -253,6 +262,59 @@ def civic_research_rows(group, public_url):
                 raise ValueError("Civic publication date must retain the publisher's date label")
         values["field_source_urls"] = {key: url for key in values}
         yield int(row["ktid"]), url, values
+
+
+def discovered_research_rows(group, public_url):
+    if group["schema"] != "zgclab.t19-openai-catalog-pilot.v1":
+        raise ValueError("Unsupported official research catalog format")
+    identity = group["identity"]
+    homepage = public_url(identity["official_website"])
+    kid = identity["ktid"]
+    if not homepage or not identity["source_ids"] or not re.fullmatch(r"[a-f0-9]{64}", group["capture_manifest_sha256"]):
+        raise ValueError("Research catalog is missing its approved website or archived source")
+    authority = urlsplit(homepage).netloc
+    for row in group["rows"]:
+        values = dict(row["values"])
+        url = values.pop("source_url")
+        evidence = row["field_evidence"]
+        catalog = row["discovery_evidence"]
+        if (row["ktid"] != kid or row["_target_tab"] != "T19" or row["table"] != "research_publications"
+                or url != row["source_url"] or catalog["quote"] != url
+                or not public_url(url) or not public_url(catalog["source_url"])
+                or any(urlsplit(value).netloc != authority for value in (url, catalog["source_url"]))
+                or not catalog["pointer"] or not re.fullmatch(r"[a-f0-9]{64}", catalog["source_sha256"])
+                or not {"title", "output_type"} <= values.keys()
+                or not values.keys() <= {"title", "output_type", "summary", "authors", "published_date"}
+                or not values.keys() <= evidence.keys() or RESTRICTED.search(values["title"])):
+            raise ValueError("Research catalog row does not match its institution or official work")
+        source_fields = values.keys() - {"output_type"}
+        if any(evidence[key]["source_url"] != url or not evidence[key]["pointer"]
+               or evidence[key]["source_sha256"] != row["source_sha256"] for key in source_fields):
+            raise ValueError("Research work fields require locatable references to the same original")
+        if "published_date" in values:
+            date = values.pop("published_date")
+            if (evidence["published_date"]["date_basis"] != "publisher article header"
+                    or calendar_date.fromisoformat(date).isoformat() != date):
+                raise ValueError("Research work date requires an explicit original page heading")
+            values["publisher_date"] = date
+        values["field_source_urls"] = {key: url for key in values if key != "output_type"}
+        yield kid, url, values
+
+
+def apply_research_translations(rows, group):
+    if not group:
+        return
+    if group["schema"] != "zgclab.t19-abstract-translations.v1":
+        raise ValueError("Unsupported research translation bundle")
+    indexed = {(row["kt_id"], row["source_url"]): row for row in rows if row.get("summary")}
+    for receipt in group["rows"]:
+        row = indexed.pop((receipt["ktid"], receipt["source_url"]), None)
+        translation = receipt["summary_zh"]
+        if (row is None or sha256(row["summary"].encode()).hexdigest() != receipt["abstract_sha256"]
+                or not isinstance(translation, str) or len(translation) > 1500
+                or not re.search(r"[\u4e00-\u9fff]", translation)):
+            raise ValueError("Research translation does not bind to the published source abstract")
+        row["summary_zh"] = translation
 
 
 def official_session_rows(group, public_url):
