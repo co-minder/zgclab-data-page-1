@@ -246,6 +246,7 @@ def publication_row(row):
     if tab == "T15":
         event_proofs = {}
         allowed = {
+            "conference_type": {"genre_explicit_in_exact_official_event_title"},
             "location": {"official_event_page_venue_or_online_format", "actual_virtual_audience_from_organizer_recap",
                          "published_own_event_schedule_venue", "approved_participant_calendar_location",
                          "issuer_announced_virtual_webcast_for_exact_held_meeting", "retrospective_university_location",

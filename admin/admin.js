@@ -924,6 +924,7 @@
     var eventEvidence = verified && row.event_field_evidence && row.event_field_evidence[key];
     if (eventEvidence && value && validLink(eventEvidence.url)) {
       var eventLabel = {
+        genre_explicit_in_exact_official_event_title: "官方原件列示的会议类型",
         actual_proceeding_close_day: "正式纪要",
         official_calendar_scheduled_local_start_day: "日程排期",
         official_calendar_scheduled_local_end_day: "日程排期",
