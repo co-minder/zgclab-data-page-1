@@ -1503,6 +1503,22 @@
         }));
       body += '<p class="zga-muted">按采集材料的来源类别统计。每个字段仍需独立核对原件和机构归属。</p>';
     }
+    if (summary.targeted_validation) {
+      var trials = summary.targeted_validation;
+      var trialRows = [
+        ["官方登记并表关系（T12）", rsiNumber(trials.registry_rows) + " 条并表记录，" +
+          rsiNumber(trials.registry_priority_fields) + " 个重点字段逐条有据；该次验证共覆盖 " +
+          rsiNumber(trials.registry_covered_tabs) + " 个栏目"],
+        ["法定股东适用性（T10）", rsiNumber(trials.statutory_reused_cells) +
+          " 个栏目已复用法定凭据判为不适用"],
+        ["发行人股东披露（T10）", rsiNumber(trials.proxy_direct_sources) + " 份发行人原件支持首次入表 " +
+          rsiNumber(trials.proxy_rows) + " 条"]
+      ];
+      body += '<details><summary>独立复用验收</summary><p class="zga-muted">三项独立验证结果，单独列示。</p>' +
+        rsiTable("独立复用验收", ["验证内容", "结果"], trialRows.map(function (row) {
+          return rsiRow(row[0], [row[1]]);
+        })) + "</details>";
+    }
     return rsiSection("rsi-cold-start-qa", "冷启动复用验证", body,
       "从核验过的官网入口独立运行，使用零条历史资料。栏目分母只统计完成验证的机构。");
   }

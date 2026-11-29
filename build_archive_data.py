@@ -1287,7 +1287,7 @@ def verify_cold_start_qa(value, approved_scope):
                "accepted_rows", "evidence_without_confirmed_row", "source_needed", "not_applicable_cells"}
     failure_fields = {"robots_excluded", "http_access_error", "no_usable_original"}
     required = numbers | {"schema", "failure_counts", "proof_sha256"}
-    if (not isinstance(value, dict) or set(value) - {"no_row_intake"} != required
+    if (not isinstance(value, dict) or set(value) - {"no_row_intake", "targeted_validation"} != required
             or value["schema"] != "zgclab.rsi-cold-start-qa.v1"
             or any(type(value[field]) is not int or value[field] < 0 for field in numbers)
             or not isinstance(value["proof_sha256"], str)
@@ -1307,6 +1307,20 @@ def verify_cold_start_qa(value, approved_scope):
         raise ValueError("Cold-start QA totals do not reconcile")
     if "no_row_intake" in value:
         verify_cold_start_intake(value["no_row_intake"], value["evidence_without_confirmed_row"])
+    if "targeted_validation" in value:
+        verify_cold_start_targeted_validation(value["targeted_validation"])
+
+
+def verify_cold_start_targeted_validation(value):
+    fields = {"registry_rows", "registry_covered_tabs", "registry_priority_fields",
+              "statutory_reused_cells", "proxy_rows", "proxy_direct_sources"}
+    if (not isinstance(value, dict) or set(value) != fields | {"proof_sha256"}
+            or any(type(value[field]) is not int or value[field] <= 0 for field in fields)
+            or not isinstance(value["proof_sha256"], str)
+            or not re.fullmatch(r"[a-f0-9]{64}", value["proof_sha256"])
+            or value["registry_covered_tabs"] > len(FILES)
+            or value["registry_priority_fields"] > 5):
+        raise ValueError("Invalid targeted cold-start validation summary")
 
 
 def verify_cold_start_intake(value, no_row_cells):
