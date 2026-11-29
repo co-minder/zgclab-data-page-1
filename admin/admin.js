@@ -123,14 +123,15 @@
       code: "T07", label: "人员情况", globalName: "ZGCLAB_INST_T07", file: "T07_staff.js",
       fields: [
         f("person_name", "人员名称", "text", { required: true, width: 140 }),
+        f("person_name_en", "英文姓名", "text", { width: 150 }),
         f("position", "职位", "text", { required: true, width: 160 }),
         f("current_org", "该职务所属机构", "text", { width: 176 }),
-        f("staff_status", "任职时点与状态", "text", { width: 220 }),
+        f("staff_status", "任职时点与状态", "text", { width: 220, valueLabels: {current: "官网列为现任"} }),
         f("appointment_announced_day", "任命公告日", "date", { width: 120 }),
         f("appointment_effective_day", "任命生效日", "date", { width: 120 }),
         f("career_exp", "从业经历", "textarea", { width: 320, rows: 3 })
       ],
-      columns: ["person_name", "position", "current_org", "staff_status", "appointment_announced_day",
+      columns: ["person_name", "person_name_en", "position", "current_org", "staff_status", "appointment_announced_day",
         "appointment_effective_day", "career_exp", "source_url"]
     },
     {
@@ -869,6 +870,8 @@
   var T14_ANNOUNCEMENT_FIELDS = {
     project_name: f("project_name", "项目名称", "text", { width: 200 }),
     project_award_period: f("project_award_period", "项目资助期", "text", { width: 212 }),
+    cordis_project_period: f("cordis_project_period", "CORDIS 项目周期", "text", { width: 205 }),
+    cordis_participation: f("cordis_participation", "报告记载的参与时点", "text", { width: 230 }),
     project_announced_day: f("project_announced_day", "公告日期", "date", { width: 112 })
   };
 
@@ -895,13 +898,16 @@
     prime_awarding_agency: f("prime_awarding_agency", "联邦授予机构", "text", { width: 195 })
   };
 
+  function supplementalFieldDefinitions(def) {
+    return {T14: T14_ANNOUNCEMENT_FIELDS, T11: T11_SUBGRANT_FIELDS, T15: T15_HOST_FIELDS,
+      T13: T13_DISCLOSURE_FIELDS, T12: T12_EXHIBIT_FIELDS}[def.code];
+  }
+
   function detailColumns(def, verified, rows) {
     var columns = verified && def.columns.indexOf("source_url") < 0
       ? def.columns.concat(["source_url"]) : def.columns;
     if (!verified || !rows || !rows.length) return columns;
-    var extra = def.code === "T14" ? T14_ANNOUNCEMENT_FIELDS :
-      def.code === "T11" ? T11_SUBGRANT_FIELDS : def.code === "T15" ? T15_HOST_FIELDS :
-      def.code === "T13" ? T13_DISCLOSURE_FIELDS : def.code === "T12" ? T12_EXHIBIT_FIELDS : null;
+    var extra = supplementalFieldDefinitions(def);
     if (!extra) return columns;
     var labels = Object.keys(extra).filter(function (key) {
       return rows.some(function (row) { return row[key] && row.field_source_urls && validLink(row.field_source_urls[key]); });
@@ -1794,6 +1800,29 @@
       description);
   }
 
+  function rsiFieldCoverage(snapshot, auditedTabs) {
+    var matrix = snapshot.field_coverage;
+    if (!matrix) return "";
+    var body = auditedTabs.map(function (tab) {
+      var data = matrix[tab.code];
+      if (!data) return "";
+      var displayed = tab.fields.concat(tab.columns.map(function (key) { return resolveField(tab, key); }),
+        Object.values(supplementalFieldDefinitions(tab) || {}));
+      var keys = Array.from(new Map(displayed.map(function (field) { return [field.key, field]; })).values());
+      var fields = keys.filter(function (field) {
+        return !["kt_id","source_url","source_urls","confidence"].includes(field.key);
+      });
+      var rows = fields.map(function (field) {
+        var n = data.fields[field.key] || 0;
+        return rsiRow(esc(field.label), [rsiNumber(n), rsiNumber(data.rows - n)]);
+      });
+      return '<details><summary>' + esc(tab.label) + " · " + rsiNumber(data.rows) +
+        " 条</summary>" + rsiTable(tab.label + "字段覆盖", ["字段","有值记录","空白或未披露"], rows) + "</details>";
+    }).join("");
+    return rsiSection("rsi-field-coverage", "字段覆盖明细", body,
+      "每栏按已展示的记录统计。展开栏目即可查看各字段的有值和缺失记录数。");
+  }
+
   function renderRsiView() {
     updateShellCrumb();
     var snapshot = window.ZGCLAB_RSI_VERIFIED || archiveVerification();
@@ -1867,6 +1896,7 @@
       rsiTable("各交付栏覆盖", coverageHeadings, tabRows),
       "覆盖按机构 × 栏目计。重点字段齐要求该栏每条记录的重点字段均有值。" +
       (showGaps ? " 共 " + rsiNumber(total.gaps) + " 个机构 × 栏目 × 字段待补。" : ""));
+    html += rsiFieldCoverage(snapshot, auditedTabs);
     html += rsiOnboardingAutomation(progress.onboarding_automation);
     html += rsiMergerOnboarding(progress.eu_merger_onboarding);
     html += rsiFundingAutomation(progress.funding_automation);

@@ -231,3 +231,85 @@ def unit_directory_updates(delivery, group, baseline_sha):
             links[field] = urls[0]
         output[id(row)] = values, links
     return output
+
+
+def professional_bio_updates(delivery, group):
+    if group is None:
+        return {}
+    staff = [row for row in delivery if row["tab"] == "T07"]
+    output = {}
+    allowed = {"career_exp", "current_org", "person_name_en", "staff_status"}
+    for item in group["rows"]:
+        identity, values = item["match"], item["values"]
+        if (item["tab"] != "T07" or identity.keys() != {"person_name", "position", "source_url"}
+                or not values or not values.keys() <= allowed or values.keys() != item["field_evidence"].keys()
+                or any(not isinstance(value, str) or not value.strip() for value in values.values())
+                or ("staff_status" in values and values["staff_status"] != "current")):
+            raise ValueError("Professional profiles require an exact published role and supported fields")
+        matches = [row for row in staff if row["ktid"] == item["kt_id"] and
+                   all(row["fields"].get(key) == value for key, value in identity.items())]
+        blank = {key: sum(not row["fields"].get(key) for row in matches) for key in values}
+        if not matches or len(matches) != item["baseline_match_count"] or blank != item["baseline_blank_rows_by_field"]:
+            raise ValueError("Professional profile no longer matches its recorded role baseline")
+        links = {}
+        for field, refs in item["field_evidence"].items():
+            urls = [evidence_url(ref) for ref in refs]
+            if not urls:
+                raise ValueError("Professional profile requires source evidence")
+            links[field] = urls[-1]
+        for row in matches:
+            if id(row) in output:
+                raise ValueError("Professional profile repeats a role")
+            missing = {key: value for key, value in values.items() if not row["fields"].get(key)}
+            if missing:
+                output[id(row)] = missing, {key: links[key] for key in missing}
+    return output
+
+
+def cordis_partnerships(group, approved, existing, baseline_sha):
+    if group is None:
+        return
+    if group["baseline_sha256"] != baseline_sha:
+        raise ValueError("CORDIS records require their exact overlap baseline")
+    seen = {(r["kt_id"], source) for r in existing for source in (r.get("source_urls") or [r.get("source_url")])}
+    for item in group["rows"]:
+        kid, fields = int(item["ktid"]), item["fields"]
+        source, project = fields["source_url"], fields["project_id"]
+        if (kid not in approved or item["tab"] != "T14" or (kid, source) in seen
+                or not re.fullmatch(r"[0-9]+", project)
+                or source != f"https://cordis.europa.eu/project/id/{project}/reporting"
+                or evidence_url(item["official_attachment_edge"]) != source
+                or fields.keys() != item["field_evidence"].keys()):
+            raise ValueError("CORDIS project needs an exact published report and participant")
+        links = {}
+        for field, refs in item["field_evidence"].items():
+            urls = [evidence_url(ref) for ref in refs]
+            if not urls or any(urlsplit(url).hostname != "cordis.europa.eu" for url in urls):
+                raise ValueError("CORDIS field needs an official source")
+            links[field] = urls[-1]
+        start, end = fields["project_start"], fields["project_end"]
+        if start > end or any(date.fromisoformat(day).isoformat() != day for day in (start, end)):
+            raise ValueError("CORDIS project period must have ordered calendar days")
+        seen.add((kid, source))
+        record = dict(kt_id=kid, party_a=fields["party_a"], party_b=fields["party_b"],
+                      project_name=fields["project_title"], cordis_project_period=f"{start} 至 {end}",
+                      source_url=source, source_urls=[source])
+        citations = dict(party_a=links["party_a"], party_b=links["party_b"], project_name=links["project_title"],
+                         cordis_project_period=links["project_start"], cooperation_status=links["cooperation_status"])
+        if fields.get("joint_activity"):
+            begin, finish = fields["activity_start"], fields["activity_end"]
+            if not start <= begin <= finish <= end or any(
+                    date.fromisoformat(day).isoformat() != day for day in (begin, finish)):
+                raise ValueError("CORDIS activity period is outside the registered project")
+            record.update(cooperation_status=f"共同举办教育活动 · {fields['joint_activity']}",
+                          cordis_participation=f"{begin} 至 {finish}（活动日期）")
+            citations["cordis_participation"] = links["activity_start"]
+        else:
+            begin = fields["participation_start"]
+            if not start <= begin <= end or date.fromisoformat(begin).isoformat() != begin or fields["participation_exit_literal"] != "open":
+                raise ValueError("CORDIS participation requires its original host dates")
+            record.update(cooperation_status="项目最终报告列为接待机构",
+                          cordis_participation=f"{begin}（登记开始；退出日期原表记作 open）")
+            citations["cordis_participation"] = links["participation_start"]
+        record["field_source_urls"] = citations
+        yield record

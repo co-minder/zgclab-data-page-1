@@ -45,7 +45,7 @@ DISPLAY_FIELDS = {
     "T02": RISK_FIELDS, "T03": RISK_FIELDS + " org_name relationship",
     "T04": RISK_FIELDS, "T05": RISK_FIELDS,
     "T06": "dept_name dept_name_en dept_manager dept_function tag parent_unit_name chart_as_of chart_period_label",
-    "T07": "person_name position current_org staff_status appointment_announced_day appointment_effective_day career_exp",
+    "T07": "person_name person_name_en position current_org staff_status appointment_announced_day appointment_effective_day career_exp",
     "T08": "job_position org_name job_content job_requirement location publish_date application_deadline accessed_date",
     "T09": "asset_type asset_desc network_assets observed_date",
     "T10": "shareholder_name institution_nature business_description investment_preference other_summary shareholding shareholding_ratio ownership_structure_as_of investment_time tags",
@@ -1176,9 +1176,9 @@ def federal_subgrant_rows(group, approved_scope):
     return [row for _, _, row in projected.values()]
 
 
-def read_delivery(root, preview, updates=(), subgrants=None, host_schedules=None, unit_directories=None):
+def read_delivery(root, preview, updates=(), subgrants=None, host_schedules=None, unit_directories=None, professional_bios=None):
     from archive_host_calendar import host_calendar
-    from archive_public_source_additions import unit_directory_updates
+    from archive_public_source_additions import professional_bio_updates, unit_directory_updates
     delivery_bytes = (root / "delivery.json").read_bytes()
     manifest = json.loads(delivery_bytes)
     sums = manifest["files"]
@@ -1208,6 +1208,7 @@ def read_delivery(root, preview, updates=(), subgrants=None, host_schedules=None
     overlay, new_funders = original_field_updates(root, sums, approved_scope, delivery, updates)
     calendar = host_calendar(delivery, host_schedules, digest(delivery_bytes))
     unit_fields = unit_directory_updates(delivery, unit_directories, digest(delivery_bytes))
+    bio_fields = professional_bio_updates(delivery, professional_bios)
     for row in delivery:
         kid, tab = row["ktid"], row["tab"]
         key = f"{kid}/{tab}"
@@ -1251,7 +1252,7 @@ def read_delivery(root, preview, updates=(), subgrants=None, host_schedules=None
                     projection[field] = display_value(value)
                 projection.setdefault("field_source_urls", {}).update(links)
                 projection["source_channel"] = "、".join(channels)
-            if source_patch := calendar.pop(id(row), None) or unit_fields.pop(id(row), None):
+            if source_patch := calendar.pop(id(row), None) or unit_fields.pop(id(row), None) or bio_fields.pop(id(row), None):
                 values, links = source_patch
                 projection.update(values)
                 projection.setdefault("field_source_urls", {}).update(links)
@@ -1261,7 +1262,7 @@ def read_delivery(root, preview, updates=(), subgrants=None, host_schedules=None
     for key, cell in cells.items():
         if count(cell["rows"]) != counts[key]:
             raise ValueError("Coverage and accepted rows do not agree")
-    if overlay or calendar or unit_fields:
+    if overlay or calendar or unit_fields or bio_fields:
         raise ValueError("A supplemental field update has no published record")
     new_funders.extend(federal_subgrant_rows(subgrants or {}, approved_scope))
     for row in new_funders:
@@ -1274,6 +1275,14 @@ def read_delivery(root, preview, updates=(), subgrants=None, host_schedules=None
 
 ENTRY = re.compile(r"^\s*\{\s*kt_id:\s*(\d+),")
 SUMMARY = "window.ZGCLAB_ARCHIVE_VERIFIED = "
+
+
+def populated_business_field(value):
+    if isinstance(value, str):
+        return value.strip().casefold() not in T11_EMPTY_IDENTITY | {"—", "–", "未公开", "not disclosed"}
+    if isinstance(value, list):
+        return any(populated_business_field(item) for item in value)
+    return type(value) in {int, float}
 
 
 def literal(value):
@@ -1296,7 +1305,7 @@ def rsi_index(index, summary):
     }
     projection = {
         "institutions": institutions, "source_tables": source_tables,
-        **{name: summary[name] for name in ("rsi_progress", "source_field_lineage", "source_extensions", "original_three_mappings") if name in summary},
+        **{name: summary[name] for name in ("rsi_progress", "source_field_lineage", "source_extensions", "original_three_mappings", "field_coverage") if name in summary},
     }
     return (index.replace(roster, "window.ZGCLAB_RSI_INSTITUTIONS = ", 1)
             + "window.ZGCLAB_RSI_VERIFIED = " + literal(projection) + ";\n")
@@ -1863,10 +1872,10 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         supplement["federal_subgrants"] = subgrants
     approved_scope, cells, published, sources = read_delivery(
         root, preview, supplement.get("original_field_updates", ()), supplement.get("federal_subgrants"),
-        supplement.get("host_schedules"), supplement.get("unit_directories")
+        supplement.get("host_schedules"), supplement.get("unit_directories"), supplement.get("professional_bios")
     )
     from archive_public_source_additions import (
-        append_public, education_awards, education_partnerships, issuer_subsidiaries, managed_funds, merge_education_replay
+        append_public, cordis_partnerships, education_awards, education_partnerships, issuer_subsidiaries, managed_funds, merge_education_replay
     )
     ies = merge_education_replay(
         supplement.get("ies_awards", {}), read_supplement(ies_award_observations, ies_award_sha256)
@@ -1876,6 +1885,10 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
     awards = list(education_awards(ies, approved_scope, published["T11"]))
     append_public(published, cells, "T11", awards)
     append_public(published, cells, "T14", education_partnerships(ies, awards, published["T14"]))
+    append_public(published, cells, "T14", cordis_partnerships(
+        supplement.get("cordis_partnerships"), approved_scope, published["T14"],
+        json.loads((root / "delivery.json").read_bytes())["files"]["accepted.json"]
+    ))
     append_public(published, cells, "T13", managed_funds(supplement.get("managed_funds", {}), approved_scope, published["T13"]))
     append_public(published, cells, "T12", issuer_subsidiaries(
         supplement.get("issuer_subsidiaries", {}), approved_scope, published["T12"]
@@ -1913,6 +1926,8 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("ies_awards", "教育科学研究所项目库", "T11", "rows"),
         ("managed_funds", "基金发行人事实资料与校方基金规则", "T13", "rows"),
         ("issuer_subsidiaries", "年报附表的子公司与注册地", "T12", "rows"),
+        ("professional_bios", "官方职业履历与任职名录", "T07", "rows"),
+        ("cordis_partnerships", "欧盟项目终期报告", "T14", "rows"),
     ):
         group = supplement.get(name)
         if group is None:
@@ -1981,6 +1996,13 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             visible_tabs[kid] += int(n > 0)
         files[f"{tab}_{name}.js"] = f"window.ZGCLAB_INST_{tab} = {literal(rows)};\n"
     summary["additional_tables"] = {tab: len(rows) for tab, rows in extra.items()}
+    metadata_fields = {"kt_id", "source_urls", "field_source_urls", "source_url"}
+    coverage_by_field = {}
+    for tab, rows in {**published, **extra}.items():
+        counts = Counter(field for row in rows for field, value in row.items()
+                         if field not in metadata_fields and populated_business_field(value))
+        coverage_by_field[tab] = {"rows": len(rows), "fields": dict(sorted(counts.items()))}
+    summary["field_coverage"] = coverage_by_field
     original_three = []
     for tab, rows in {**published, **extra}.items():
         mapped = [row for row in rows if row.get("source_channel")]
