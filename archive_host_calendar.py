@@ -234,3 +234,35 @@ def community_education_events(group, approved, existing, public_url):
             seen.add(key)
             yield {"kt_id": kid, **values, "source_url": url,
                    "field_source_urls": {name: url for name in sorted(values)}}
+
+
+def fill_community_event_details(rows, details, source_group, approved):
+    if not details:
+        return
+    if details["schema"] != "zgclab.t15-community-event-details.v1" or not source_group:
+        raise ValueError("Community event details require their public event originals")
+    indexed = {(row["kt_id"], row.get("source_url"), row.get("start_date")): row for row in rows}
+    sources = {(item["kt_id"], item["values"]["source_url"], item["values"]["start_date"]): item
+               for item in source_group["rows"]}
+    for item in details["rows"]:
+        kid = item["kt_id"]
+        if kid not in approved:
+            continue
+        key = (kid, item["source_url"], item["start_date"])
+        source, row = sources[key], indexed.pop(key)
+        if (source["source_sha256"] != item["source_sha256"]
+                or row["conference_name"] != item["conference_name"]
+                or not re.fullmatch(r"[a-f0-9]{64}", item["topic_input_sha256"])
+                or not re.fullmatch(r"/props/pageProps/event/description/\d+", item["topic_pointer"])
+                or len(item["topic"]) > 110 or not re.search(r"[\u4e00-\u9fff]", item["topic"])
+                or row.get("topic")):
+            raise ValueError("Community event topic requires the same source and event scope")
+        links = {"topic": key[1]}
+        row["topic"] = item["topic"]
+        if "location" in item:
+            if (row.get("location") or not item["location"]
+                    or not re.fullmatch(r"/props/pageProps/event/description/\d+", item["location_pointer"])):
+                raise ValueError("Community event venue requires an explicit official entry")
+            row["location"] = item["location"]
+            links["location"] = key[1]
+        row.setdefault("field_source_urls", {}).update(links)

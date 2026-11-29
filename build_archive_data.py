@@ -2171,7 +2171,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         rows = baseline_rows(baseline / filename, tab)
         shared = [row for row in rows if row["kt_id"] not in approved_scope]
         if tab == "T15":
-            from archive_host_calendar import community_education_events, education_scheduled_events, fill_official_event_topics, official_academic_forum_series, official_education_event_pages
+            from archive_host_calendar import community_education_events, education_scheduled_events, fill_community_event_details, fill_official_event_topics, official_academic_forum_series, official_education_event_pages
             if agenda:
                 basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
                 fill_event_agendas(published[tab], agenda, digest(basis.encode()))
@@ -2188,6 +2188,8 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             append_public(published, cells, tab, community_education_events(
                 supplement.get("community_education_events"), approved_scope, published[tab], public_url
             ))
+            fill_community_event_details(published[tab], supplement.get("community_event_details"),
+                                         supplement.get("community_education_events"), approved_scope)
         if tab == "T13":
             from archive_source_catalogs import reported_endowment_totals
             if fund_factsheet_fields:
