@@ -326,6 +326,7 @@ REGULATORY_CONTEXT_ONLY = {
     ("regulator_preliminary_coordination_report", "edpb_reported_openai_historical_controls_wave49"),
     ("agency_proposed_consent_public_comment", "official_regulatory_event"),
     ("court_reported_prior_party_dismissal", "official_regulatory_event"),
+    ("criminal_guilty_plea_and_sentencing_report", "official_regulatory_event"),
 }
 REGULATORY_DISPLAY_FIELDS = (
     "issuer", "subject_legal_name", "case_id", "operative_section", "merits_status",
@@ -359,6 +360,12 @@ def regulatory_source_rows(root, checksums, entry, approved_scope):
         method = row.get("_audit", {}).get("extraction_method")
         if (kind, method) in REGULATORY_CONTEXT_ONLY:
             # The raw archive retains historical context without an official docket.
+            if kind == "criminal_guilty_plea_and_sentencing_report" and not (
+                    re.fullmatch(r"https://www[.]epa[.]gov/archive/epapages/newsroom_archive/newsreleases/[a-f0-9]{32}[.]html",
+                                 row.get("source_url", ""))
+                    and fields.get("merits_status") == "guilty_plea_and_sentence_reported_by_epa"
+                    and "case_id" not in fields):
+                raise ValueError("Criminal outcome context differs from its official source")
             continue
         if kind not in REGULATORY_EVENTS:
             raise ValueError("Invalid regulatory source fact")
@@ -1359,6 +1366,25 @@ def verify_authority_catalog_trial(value, approved_scope):
         seen.add(case["ktid"])
 
 
+def verify_epa_docket_trial(value, approved_scope):
+    fields = {"ktid", "docket_matches", "direct_orders", "disposition_rows", "cold_start_verified"}
+    counts = ("docket_matches", "direct_orders", "disposition_rows")
+    if (not isinstance(value, dict) or set(value) != {"proof_sha256", "institutions"}
+            or not isinstance(value["proof_sha256"], str)
+            or not re.fullmatch(r"[a-f0-9]{64}", value["proof_sha256"])
+            or not isinstance(value["institutions"], list) or not value["institutions"]):
+        raise ValueError("Invalid EPA docket trial")
+    seen = set()
+    for item in value["institutions"]:
+        if (not isinstance(item, dict) or set(item) != fields
+                or type(item["ktid"]) is not int or item["ktid"] not in approved_scope or item["ktid"] in seen
+                or type(item["cold_start_verified"]) is not bool
+                or any(type(item[key]) is not int or item[key] < 0 for key in counts)
+                or not item["disposition_rows"] <= item["direct_orders"] <= item["docket_matches"]):
+            raise ValueError("EPA docket trial differs from its approved institutions or evidence totals")
+        seen.add(item["ktid"])
+
+
 def verified_rsi_progress(path, root, approved_scope, cells, sources):
     progress = json.loads(path.read_bytes())
     delivery_bytes = (root / "delivery.json").read_bytes()
@@ -1402,6 +1428,8 @@ def verified_rsi_progress(path, root, approved_scope, cells, sources):
         verify_cold_start_qa(progress["cold_start_qa"], approved_scope)
     if "authority_catalog_trial" in progress:
         verify_authority_catalog_trial(progress["authority_catalog_trial"], approved_scope)
+    if "epa_docket_trial" in progress:
+        verify_epa_docket_trial(progress["epa_docket_trial"], approved_scope)
     return progress
 
 
@@ -1446,7 +1474,8 @@ def build(root, baseline, output, preview=False, rsi_progress=None):
     index_body = "\n".join(index_lines) + "\n"
     files["rsi.js"] = rsi_index(index_body, summary)
     if "rsi_progress" in summary:
-        summary["rsi_progress"].pop("authority_catalog_trial", None)
+        for report in ("authority_catalog_trial", "epa_docket_trial"):
+            summary["rsi_progress"].pop(report, None)
     files["index.js"] = index_body + SUMMARY + literal(summary) + ";\n"
 
     output.mkdir(parents=True, exist_ok=True, mode=0o700)

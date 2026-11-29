@@ -1536,6 +1536,19 @@
       "同一核准官网和零历史基线。目录条目仅用于发现，入表依据为裁决原件和两次独立复核。");
   }
 
+  function rsiEpaDocketTrial(trial) {
+    if (!trial || !Array.isArray(trial.institutions)) return "";
+    var rows = trial.institutions.map(function (item) {
+      return rsiRow(rsiInstitution(String(item.ktid)), [
+        rsiNumber(item.docket_matches), rsiNumber(item.direct_orders), rsiNumber(item.disposition_rows),
+        item.cold_start_verified ? "已完成" : "仅案卷来源验收"
+      ]);
+    });
+    return rsiSection("rsi-epa-dockets", "EPA 行政案卷试跑",
+      rsiTable("EPA 行政案卷试跑", ["机构", "目录匹配", "已核对原件", "结构化处置", "冷启动"], rows),
+      "案卷作为独立来源归档。和解、指控和后续修订保留原始程序口径，处置记录计入原始观测表。");
+  }
+
   function renderRsiView() {
     updateShellCrumb();
     var snapshot = window.ZGCLAB_RSI_VERIFIED || archiveVerification();
@@ -1590,6 +1603,7 @@
       (showGaps ? " 共 " + rsiNumber(total.gaps) + " 个机构 × 栏目 × 字段待补。" : ""));
     html += rsiColdStartQa(progress.cold_start_qa);
     html += rsiAuthorityCatalogTrial(progress.authority_catalog_trial);
+    html += rsiEpaDocketTrial(progress.epa_docket_trial);
     html += rsiSourceFieldLineage(snapshot.source_field_lineage);
     html += rsiLatestRound(rounds[rounds.length - 1], labels);
     html += rsiRoundHistory(rounds, ids.length * TABS.length);
