@@ -1604,14 +1604,23 @@ def verified_rsi_progress(path, root, approved_scope, cells, sources):
             or any(type(value) is not int or value < 0 for value in job_routing.values())):
         raise ValueError("RSI progress has an invalid job evidence summary")
     if "eu_merger_onboarding" in progress:
-        proof = progress["eu_merger_onboarding"]
-        if (not isinstance(proof, dict)
-                or set(proof) != {"ktid", "delivery_tables", "status", "identity_basis", "candidates", "discovery_sha256"}
-                or proof["ktid"] not in approved_scope or type(proof["delivery_tables"]) is not int
-                or proof["delivery_tables"] != 15 or type(proof["candidates"]) is not int or proof["candidates"] != 0
-                or proof["status"] != "no_qualifying_candidate" or proof["identity_basis"] != "issuer_website_proxy"
-                or not re.fullmatch(r"[0-9a-f]{64}", proof["discovery_sha256"])):
-            raise ValueError("Invalid EU merger onboarding proof")
+        proofs = progress["eu_merger_onboarding"]
+        if isinstance(proofs, dict):
+            proofs = [proofs]
+        if not isinstance(proofs, list) or not proofs:
+            raise ValueError("Invalid EU merger onboarding proofs")
+        seen = set()
+        for proof in proofs:
+            if (not isinstance(proof, dict)
+                    or set(proof) != {"ktid", "delivery_tables", "status", "identity_basis", "candidates", "discovery_sha256"}
+                    or type(proof["ktid"]) is not int or proof["ktid"] not in approved_scope or proof["ktid"] in seen
+                    or type(proof["delivery_tables"]) is not int or proof["delivery_tables"] != 15
+                    or type(proof["candidates"]) is not int or proof["candidates"] != 0
+                    or proof["status"] != "no_qualifying_candidate"
+                    or proof["identity_basis"] not in {"issuer_website_proxy", "issuer_website_annual"}
+                    or not re.fullmatch(r"[0-9a-f]{64}", proof["discovery_sha256"])):
+                raise ValueError("Invalid EU merger onboarding proof")
+            seen.add(proof["ktid"])
     if "onboarding_automation" in progress:
         verify_onboarding_automation(progress["onboarding_automation"], approved_scope)
     if "cold_start_qa" in progress:

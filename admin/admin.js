@@ -1622,15 +1622,21 @@
 
   function rsiMergerOnboarding(proof) {
     if (!proof) return "";
-    var rows = [rsiRow(rsiInstitution(String(proof.ktid)), [
-      "官网委托书与 SEC 登记核对一致",
-      rsiNumber(proof.candidates),
-      "未发现符合条件的决定",
-      rsiNumber(proof.delivery_tables)
-    ])];
+    var identity = {
+      issuer_website_proxy: "官网委托书与 SEC 登记核对一致",
+      issuer_website_annual: "官网 10-K 年报与 SEC 登记核对一致"
+    };
+    var rows = (Array.isArray(proof) ? proof : [proof]).map(function (item) {
+      return rsiRow(rsiInstitution(String(item.ktid)), [
+        esc(identity[item.identity_basis]),
+        rsiNumber(item.candidates),
+        "未发现符合条件的决定",
+        rsiNumber(item.delivery_tables)
+      ]);
+    });
     return rsiSection("rsi-eu-merger-onboarding", "欧盟并购来源自动化试跑",
       rsiTable("欧盟并购来源自动化试跑", ["机构", "法人核验", "候选决定", "查询结果", "已验证交付子表"], rows),
-      "SEC 目录不可用时，流程用官网委托书与 SEC 原始登记核对法人，再查同一份欧委会案件库。");
+      "SEC 目录不可用时，流程用官网申报材料与 SEC 原始登记核对法人，再查同一份欧委会案件库。");
   }
 
   function rsiFundingAutomation(proof) {
