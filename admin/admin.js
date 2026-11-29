@@ -892,6 +892,8 @@
   };
 
   var T17_AUDIT_FIELDS = {
+    irs_period_start: f("irs_period_start", "IRS 申报期起日", "date", {width: 150}),
+    irs_return_member: f("irs_return_member", "IRS 压缩包内原件", "text", {width: 215}),
     audited_printed_amount: f("audited_printed_amount", "财报原列金额与单位", "text", { width: 185 }),
     financial_statement_scope: f("financial_statement_scope", "财报科目适用范围", "text", { width: 235 }),
     sec_filed_date: f("sec_filed_date", "10-K 申报日", "date", {width: 130}),

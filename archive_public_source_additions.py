@@ -958,3 +958,53 @@ def historical_trademark_profiles(group, approved, existing, baseline_sha):
             existing_profile[target] = f"{day}（{label}）" if original == "record_context_day" else values[original]
             existing_profile.setdefault("field_source_urls", {})[target] = cites[original]
         seen.add(kid)
+
+
+def education_procurement_awards(group, approved):
+    """Keep public education contract obligations separate from assistance and spending."""
+    if not group:
+        return
+    if group["schema"] != "zgclab.education-procurement-award-overlay.v1":
+        raise ValueError("Unsupported public education contract format")
+    seen = set()
+    pointers = {
+        "award_id": "/generated_unique_award_id", "awarding_agency": "/awarding_agency/toptier_agency/name",
+        "funding_agency": "/funding_agency/toptier_agency/name", "obligation_usd": "/total_obligation",
+        "performance_start": "/period_of_performance/start_date", "performance_end": "/period_of_performance/end_date",
+        "recipient_name": "/recipient/recipient_name", "recipient_uei": "/recipient/recipient_uei",
+        "signed_date": "/date_signed", "type_code": "/type", "type_description": "/type_description",
+    }
+    for item in group["rows"]:
+        kid, award, source = item["kt_id"], item["award_id"], item["source_url"]
+        refs, digest = item["field_evidence"], item["source_sha256"]
+        start, end, signed = (item[k] for k in ("performance_start","performance_end","signed_date"))
+        origin = item["official_public_url"]
+        if (type(kid) is not int or kid not in approved or (kid, award) in seen
+                or item["instrument"] != "procurement_contract"
+                or not re.fullmatch(r"CONT_AWD_[A-Za-z0-9_.-]+_\d{4}_[A-Za-z0-9_.-]+_\d{4}", award)
+                or not re.fullmatch(r"https://api\.usaspending\.gov/api/v2/awards/\d+/", source)
+                or origin != "https://www.usaspending.gov/award/" + award
+                or item["awarding_agency"] != "Department of Education" or item["funding_agency"] != item["awarding_agency"]
+                or not re.fullmatch(r"[A-Z0-9]{12}", item["recipient_uei"]) or not item["recipient_name"]
+                or not re.fullmatch(r"\d+\.\d{2}", item["obligation_usd"]) or "outlay_usd" in item
+                or start > end or not all(date.fromisoformat(day).isoformat() == day for day in (signed,start,end))
+                or refs.keys() != pointers.keys()
+                or any(ref["pointer"] != pointers[field] or ref["source_url"] != source
+                       or ref["source_sha256"] != digest for field, ref in refs.items())
+                or not re.fullmatch(r"[a-f0-9]{64}", digest)):
+            raise ValueError("Education contract requires a precise award, recipient, amount and period")
+        for key in pointers.keys() - {"obligation_usd", "type_code", "type_description"}:
+            if refs[key]["source_literal"] != item[key]:
+                raise ValueError("Education contract value differs from its original")
+        if (Decimal(str(refs["obligation_usd"]["source_literal"])) != Decimal(item["obligation_usd"])
+                or refs["type_code"]["source_literal"] != "C" or refs["type_description"]["source_literal"] != "DELIVERY ORDER"):
+            raise ValueError("Education contract instrument or obligation differs from the original")
+        seen.add((kid,award))
+        record = {"kt_id": kid, "source_url": source, "source_urls": [origin, source],
+                  "transaction_kind": "联邦采购合同（交付订单）", "counterparty": item["awarding_agency"],
+                  "recipient": item["recipient_name"], "funding_agency": item["funding_agency"],
+                  "funding_transaction_id": award, "amount": item["obligation_usd"], "currency": "USD",
+                  "funding_amount_basis": "累计义务金额", "funding_signed_date": signed, "period": f"{start} 至 {end}"}
+        record["field_source_urls"] = dict.fromkeys(("transaction_kind","counterparty","recipient","funding_agency",
+                                                     "funding_transaction_id","amount","funding_signed_date","period"), source)
+        yield record

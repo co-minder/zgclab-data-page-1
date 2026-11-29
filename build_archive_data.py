@@ -1893,7 +1893,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         append_public, apply_named_projects, cordis_partnerships, education_awards, education_partnerships, education_transaction,
         filed_institutional_holdings, fill_endowment_disclosures, fill_event_agendas, fill_fund_factsheets, fill_gleif_relationships, fill_official_identity_profiles, fill_prime_assistance_names, fill_proxy_share_fields, fill_retained_recruitment, fill_roster_affiliations,
         historical_trademark_profiles, issuer_subsidiaries, managed_funds, merge_education_replay,
-        prime_award_transactions, recruitment_programs
+        education_procurement_awards, prime_award_transactions, recruitment_programs
     )
     fill_roster_affiliations(
         published["T07"], supplement.get("roster_affiliations"),
@@ -1972,6 +1972,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("issuer_agenda", "发行人活动排期原件", "T20", "rows"),
         ("issuer_session_transcripts", "主办方公开分场实录", "T20", "rows"),
         ("historical_investor_agendas", "公开投资者会议排期", "T20", "rows"),
+        ("public_forum_agendas", "官方论坛分场排期", "T20", "rows"),
         ("education_event_calendar", "校方专业教育项目日历", "T15", "rows"),
         ("education_organizer_events", "教育研究中心官方活动档案", "T15", "rows"),
         ("official_event_topics", "校方日历和主办方活动页主题", "T15", "rows"),
@@ -1990,6 +1991,8 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("cordis_partnerships", "欧盟项目终期报告", "T14", "rows"),
         ("historical_trademark_profiles", "美国商标历史文献中的组织信息", "T01", "rows"),
         ("audited_financials", "非营利机构审计财报与公立大学校区分表", "T17", "rows"),
+        ("irs_form990_financial", "IRS 非营利机构年度财务原件", "T17", "rows"),
+        ("education_procurement_contracts", "联邦教育部采购合同原件", "T18", "rows"),
         ("sec_annual", "SEC 历年 10-K 财务指标", "T17", "rows"),
         ("issuer_governance", "发行人章程变更法定申报", "T16", "rows"),
 
@@ -2213,6 +2216,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
     funding_details = federal_subgrant_rows(subgrants or {}, approved_scope, transactions=True)
     funding_details.extend(education_transaction(award) for award in awards)
     funding_details.extend(prime_awards)
+    funding_details.extend(education_procurement_awards(supplement.get("education_procurement_contracts"), approved_scope))
     extra = extension_tables(root, json.loads((root / "delivery.json").read_bytes())["files"],
                              approved_scope, authenticated_file, public_url, supplement,
                              funding_details=funding_details)

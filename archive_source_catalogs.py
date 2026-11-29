@@ -130,3 +130,41 @@ def governance_events(group):
                 "entity", "event_title", "event_date", "effective_date", "governance_filed_day",
                 "governance_report_day", "governance_form", "governance_changes")},
         }
+
+
+def irs_form990_metrics(group, existing):
+    """Project Form 990 single-filer totals with period and archive-member provenance."""
+    if not group:
+        return
+    if group["schema"] != "zgclab.irs-form990-financial-overlay.v1":
+        raise ValueError("Unsupported IRS financial source format")
+    instant = {"TotalAssetsEOYAmt", "TotalLiabilitiesEOYAmt", "NetAssetsOrFundBalancesEOYAmt"}
+    duration = {"CYTotalRevenueAmt", "CYTotalExpensesAmt", "CYContributionsGrantsAmt",
+                "CYProgramServiceRevenueAmt", "CYRevenuesLessExpensesAmt"}
+    seen = {(r["kt_id"], r["metric"], r.get("period_end"), r.get("period_kind")) for r in existing}
+    for row in group["rows"]:
+        kid, fields, refs = row["kt_id"], row["values"], row["field_evidence"]
+        url, tag = fields["source_url"], row["tag"]
+        start, end = fields["tax_period_start"], fields["tax_period_end"]
+        amount, kind = fields["amount"], fields["period_kind"]
+        key = kid, fields["metric"], end, kind
+        parts = urlsplit(url)
+        if (row["tab"] != "T17" or type(kid) is not int or key in seen
+                or parts.scheme != "https" or parts.netloc != "apps.irs.gov" or parts.query
+                or not re.fullmatch(r"/pub/epostcard/990/xml/\d{4}/[A-Z0-9_]+\.zip", parts.path)
+                or parts.fragment != fields["archive_member"]
+                or not re.fullmatch(r"\d+_public\.xml", parts.fragment)
+                or type(amount) is not int or not (tag in instant and kind == "instant" or tag in duration and kind == "duration")
+                or not 350 <= (date.fromisoformat(end) - date.fromisoformat(start)).days + 1 <= 380
+                or evidence_url(refs["amount"]) != url or not refs["amount"]["pointer"].endswith("/irs:" + tag)
+                or refs["amount"]["quote"] != str(amount) or refs["start"]["quote"] != start or refs["end"]["quote"] != end
+                or refs["form"]["quote"] != "990" or refs["single_filer"]["quote"] not in {"false", "0"}
+                or len({ref["source_sha256"] for ref in refs.values()}) != 1
+                or any(evidence_url(ref) != url for ref in refs.values())):
+            raise ValueError("IRS financial metrics must map to an exact IRS return field")
+        seen.add(key)
+        projected = {"metric":fields["metric"], "value":amount, "unit":"USD", "period_end":end,
+                     "period_kind":kind, "filing_type":"IRS Form 990", "source_channel":"IRS 非营利年度申报",
+                     "financial_statement_scope":"申报法人汇总", "irs_period_start":start,
+                     "irs_return_member":parts.fragment}
+        yield kid, url, key[1:], {**projected, "field_source_urls": dict.fromkeys(projected, url)}

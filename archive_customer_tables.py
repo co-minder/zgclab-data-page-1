@@ -209,7 +209,7 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental, *
         add("T20", row["kt_id"], d["source_url"], tuple(values.values()), **values,
             time_basis="主办方原定议程", source_channel="、".join(channels))
     from archive_sec_annual import sec_annual_metrics
-    from archive_source_catalogs import audited_metrics, governance_events, repository_outputs
+    from archive_source_catalogs import audited_metrics, governance_events, irs_form990_metrics, repository_outputs
     details = (("T16", governance_events((supplemental or {}).get("issuer_governance", {}))),
                ("T17", audited_metrics((supplemental or {}).get("audited_financials", {}), tables["T17"].values())),
                ("T19", repository_outputs((supplemental or {}).get("repository_catalog"), tables["T19"].values(), RESTRICTED)))
@@ -227,7 +227,7 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental, *
                 known_publications.add(key)
     apply_research_abstracts(tables["T19"].values(), (supplemental or {}).get("research_abstracts", {}), public_url)
     apply_research_translations(tables["T19"].values(), (supplemental or {}).get("research_translations", {}))
-    for group in ("issuer_agenda", "issuer_session_transcripts", "historical_investor_agendas"):
+    for group in ("issuer_agenda", "issuer_session_transcripts", "historical_investor_agendas", "public_forum_agendas"):
         for kid, url, values in official_session_rows((supplemental or {}).get(group, {}), public_url):
             add("T20", kid, url, tuple(values[k] for k in ("event_name", "session_name", "session_date", "start_time")), **values)
 
@@ -235,6 +235,10 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental, *
     for group in annuals:
         for kid, url, key, values in sec_annual_metrics(group, tables["T17"].values(), METRICS):
             add("T17", kid, url, ("sec_annual", *key), **values)
+    for kid, url, key, values in irs_form990_metrics(
+        (supplemental or {}).get("irs_form990_financial"), tables["T17"].values()
+    ):
+        add("T17", kid, url, ("irs_form990", *key), **values)
     for index, row in enumerate(funding_details):
         details = dict(row)
         kid, source = details.pop("kt_id"), details.pop("source_url")
