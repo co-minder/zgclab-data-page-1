@@ -1886,9 +1886,13 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
     )
     from archive_public_source_additions import (
         append_public, cordis_partnerships, education_awards, education_partnerships, education_transaction,
-        filed_institutional_holdings,
+        filed_institutional_holdings, fill_prime_assistance_names, fill_roster_affiliations,
         historical_trademark_profiles, issuer_subsidiaries, managed_funds, merge_education_replay,
         prime_award_transactions, recruitment_programs
+    )
+    fill_roster_affiliations(
+        published["T07"], supplement.get("roster_affiliations"),
+        json.loads((root / "delivery.json").read_bytes())["files"]["accepted.json"],
     )
     ies = merge_education_replay(
         supplement.get("ies_awards", {}), read_supplement(ies_award_observations, ies_award_sha256)
@@ -1952,6 +1956,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("managed_funds", "基金发行人事实资料与校方基金规则", "T13", "rows"),
         ("issuer_subsidiaries", "年报附表的子公司与注册地", "T12", "rows"),
         ("professional_bios", "官方职业履历与任职名录", "T07", "rows"),
+        ("roster_affiliations", "带日期的官网名录归属", "T07", "rows"),
         ("cordis_partnerships", "欧盟项目终期报告", "T14", "rows"),
         ("historical_trademark_profiles", "美国商标历史文献中的组织信息", "T01", "rows"),
         ("audited_financials", "非营利机构审计财报与公立大学校区分表", "T17", "rows"),
@@ -1992,6 +1997,11 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
     if prime_awards:
         source_extensions.append({"label": "联邦主授予官方详情", "tab": "T18", "records": len(prime_awards),
                                   "institutions": len({row["kt_id"] for row in prime_awards})})
+    assistance_names = fill_prime_assistance_names(published["T11"], prime_awards)
+    if assistance_names:
+        source_extensions.append({"label": "联邦资助目录项目名称", "tab": "T11",
+                                  "records": len(assistance_names),
+                                  "institutions": len({row["kt_id"] for row in assistance_names})})
     if source_extensions:
         summary["source_extensions"] = source_extensions
     translations = {}

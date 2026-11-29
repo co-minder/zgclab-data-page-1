@@ -1,5 +1,6 @@
 """Project scoped public fund and award disclosures into existing tables."""
-from datetime import date
+from collections import defaultdict
+from datetime import date, datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 import re
 from urllib.parse import urlsplit
@@ -336,6 +337,64 @@ def professional_bio_updates(delivery, group):
             if missing:
                 output[id(row)] = missing, {key: links[key] for key in missing}
     return output
+
+
+def fill_roster_affiliations(current, group, baseline_sha):
+    """Fill only an exact role with an official affiliation on its recorded roster day."""
+    if not group:
+        return
+    if (group["schema"] != "zgclab.t07-dated-roster-affiliation.v1"
+            or group["input_hashes"]["accepted"] != baseline_sha):
+        raise ValueError("Roster affiliations require the exact accepted baseline")
+    identity_fields = ("person_name", "position", "source_url", "staff_status")
+    indexed = defaultdict(list)
+    for record in current:
+        indexed[(record["kt_id"], *(record.get(k) for k in identity_fields))].append(record)
+    seen = set()
+    for item in group["rows"]:
+        identity = item["match"]
+        source = item["source_identity"]
+        captured_at = datetime.fromisoformat(source["captured_at"])
+        day = captured_at.astimezone(timezone.utc).date().isoformat()
+        key = (item["kt_id"], *(identity[k] for k in identity_fields))
+        refs = item["source_fields"]["current_org"]
+        if (item["tab"] != "T07" or identity.keys() != set(identity_fields) or key in seen
+                or captured_at.tzinfo is None or len(indexed[key]) != 1
+                or identity["source_url"] != source["source_url"]
+                or identity["staff_status"] != f"官网名录列示（{day} UTC）"
+                or item["values"].keys() != {"current_org"} or item["source_fields"].keys() != {"current_org"}
+                or not refs or not item["values"]["current_org"].strip()
+                or any(evidence_url(ref) != source["source_url"] or ref["source_id"] != source["source_id"]
+                       or ref["source_sha256"] != source["source_sha256"] for ref in refs)):
+            raise ValueError("Roster affiliation must match a dated role and its official source")
+        seen.add(key)
+        row, = indexed[key]
+        if row.get("current_org"):
+            raise ValueError("Roster affiliation would replace a published institution")
+        row["current_org"] = item["values"]["current_org"]
+        row.setdefault("field_source_urls", {})["current_org"] = source["source_url"]
+
+
+def fill_prime_assistance_names(funders, primary_awards):
+    """Use the same award endpoint and awarding party to fill its published program name."""
+    endpoint = re.compile(r"https://api\.usaspending\.gov/api/v2/awards/[0-9]+/?")
+    indexed = defaultdict(list)
+    for row in funders:
+        url = row.get("source_url") or ""
+        if endpoint.fullmatch(url):
+            indexed[row["kt_id"], url.rstrip("/")].append(row)
+    filled = []
+    for award in primary_awards:
+        title, source = award.get("funding_assistance_listing"), award["source_url"]
+        matches = indexed.get((award["kt_id"], source.rstrip("/")), ())
+        if not title or len(matches) != 1:
+            continue
+        row, = matches
+        if not row.get("award_program") and row.get("funder_name") == award["counterparty"]:
+            row["award_program"] = title
+            row.setdefault("field_source_urls", {})["award_program"] = source
+            filled.append(row)
+    return filled
 
 
 def cordis_partnerships(group, approved, existing, baseline_sha):
