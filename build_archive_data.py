@@ -1867,7 +1867,8 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
           federal_subgrant_sha256=None, ies_award_observations=None, ies_award_sha256=None,
           prime_award_observations=None, prime_award_sha256=None,
           sec_annual_observations=None, sec_annual_sha256=None,
-          gleif_observations=None, gleif_sha256=None):
+          gleif_observations=None, gleif_sha256=None,
+          named_project_observations=None, named_project_sha256=None):
     from archive_customer_tables import FILES as EXTRA_FILES, extension_tables, read_supplement
     root, baseline, output = [p.resolve() for p in (root, baseline, output)]
     if (output in (root, baseline) or output.is_relative_to(root) or output.is_relative_to(HERE)
@@ -1886,7 +1887,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         supplement.get("host_schedules"), supplement.get("unit_directories"), supplement.get("professional_bios")
     )
     from archive_public_source_additions import (
-        append_public, cordis_partnerships, education_awards, education_partnerships, education_transaction,
+        append_public, apply_named_projects, cordis_partnerships, education_awards, education_partnerships, education_transaction,
         filed_institutional_holdings, fill_gleif_relationships, fill_prime_assistance_names, fill_roster_affiliations,
         historical_trademark_profiles, issuer_subsidiaries, managed_funds, merge_education_replay,
         prime_award_transactions, recruitment_programs
@@ -1907,6 +1908,14 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         supplement.get("cordis_partnerships"), approved_scope, published["T14"],
         json.loads((root / "delivery.json").read_bytes())["files"]["accepted.json"]
     ))
+    named_projects = read_supplement(named_project_observations, named_project_sha256)
+    if named_projects:
+        t14_base = baseline_rows(baseline / ("T14_" + FILES["T14"] + ".js"), "T14")
+        shared = [row for row in t14_base if row["kt_id"] not in approved_scope]
+        basis = f"window.ZGCLAB_INST_T14 = {literal(shared + published['T14'])};\n"
+        append_public(published, cells, "T14", apply_named_projects(
+            named_projects, approved_scope, published["T14"], digest(basis.encode()),
+        ))
     append_public(published, cells, "T13", managed_funds(supplement.get("managed_funds", {}), approved_scope, published["T13"]))
     append_public(published, cells, "T12", issuer_subsidiaries(
         supplement.get("issuer_subsidiaries", {}), approved_scope, published["T12"]
@@ -2008,6 +2017,11 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         source_extensions.append({"label": "GLEIF 法定注册与会计合并关系", "tab": "T12",
                                   "records": len(gleif["rows"]),
                                   "institutions": len({row["kt_id"] for row in gleif["rows"]})})
+    if named_projects:
+        for key, label in (("rows", "IES 项目伙伴与资助期"), ("existing_field_fills", "NSF 项目名称与资助期")):
+            rows = named_projects[key]
+            source_extensions.append({"label": label, "tab": "T14", "records": len(rows),
+                                      "institutions": len({row["kt_id"] for row in rows})})
     if source_extensions:
         summary["source_extensions"] = source_extensions
     translations = {}
@@ -2131,6 +2145,8 @@ def main():
     parser.add_argument("--sec-annual-sha256")
     parser.add_argument("--gleif-observations", type=Path)
     parser.add_argument("--gleif-sha256")
+    parser.add_argument("--named-project-observations", type=Path)
+    parser.add_argument("--named-project-sha256")
     args = parser.parse_args()
     try:
         report = build(args.delivery, args.baseline, args.output, args.preview, args.rsi_progress,
@@ -2139,7 +2155,8 @@ def main():
                        args.ies_award_observations, args.ies_award_sha256,
                        args.prime_award_observations, args.prime_award_sha256,
                        args.sec_annual_observations, args.sec_annual_sha256,
-                       args.gleif_observations, args.gleif_sha256)
+                       args.gleif_observations, args.gleif_sha256,
+                       args.named_project_observations, args.named_project_sha256)
     except (KeyError, ValueError, TypeError, OSError) as exc:
         parser.exit(1, f"Archive release refused: {exc}\n")
     print(json.dumps(report, ensure_ascii=False, sort_keys=True))

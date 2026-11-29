@@ -341,7 +341,7 @@ def unit_directory_updates(delivery, group, baseline_sha):
     output = {}
     for item in group["existing_only_patches"]:
         matches = [row for row in units if row["ktid"] == int(item["ktid"])
-                   and row["fields"].get("dept_name_en") == item["target_dept_name_en"]
+                   and (row["fields"].get("dept_name_en") or row["fields"].get("dept_name")) == item["target_dept_name_en"]
                    and row["fields"].get("source_url") == item["target_source_url"]]
         if item["tab"] != "T06" or len(matches) != 1 or id(matches[0]) in output:
             raise ValueError("Unit directory must match one distinct existing department")
@@ -498,6 +498,67 @@ def cordis_partnerships(group, approved, existing, baseline_sha):
             citations["cordis_participation"] = links["participation_start"]
         record["field_source_urls"] = citations
         yield record
+
+
+def apply_named_projects(group, approved, existing, baseline_sha):
+    """Add scoped project partners and fill names or award periods in existing partnerships."""
+    if not group:
+        return []
+    if (group["schema"] != "zgclab.t14-official-named-projects.v1"
+            or group["baseline_sha256"] != baseline_sha):
+        raise ValueError("Named project replay requires the exact partnership baseline")
+    nsf = re.compile(r"https://api[.]nsf[.]gov/services/v1/awards/[0-9]+[.]json")
+    ies = re.compile(r"https://ies[.]ed[.]gov/use-work/awards/[a-z0-9-]+")
+    indexed = defaultdict(list)
+    for row in existing:
+        indexed[row["kt_id"], row["source_url"], row.get("party_a"), row.get("party_b")].append(row)
+    seen = {(r["kt_id"], r.get("project_name"), frozenset((r.get("party_a"), r.get("party_b"))))
+            for r in existing}
+
+    def verified_fields(item, new):
+        values, evidence, source = item["values"], item["field_evidence"], item["source_url"]
+        fields = {"project_name", "project_award_period"}
+        if new:
+            fields |= {"party_a", "party_b", "source_url", "cooperation_status"}
+        start, end = values["project_award_period"].split(" 至 ")
+        kinds = {"ies_direct_award_period", "ies_supplement_award_period"} if new else {"nsf_award_period"}
+        if (item["tab"] != "T14" or item["kt_id"] not in approved
+                or values.keys() != fields or evidence.keys() != fields - {"source_url"}
+                or not (ies if new else nsf).fullmatch(source)
+                or item["source_fields"]["project_period_basis"] not in kinds
+                or any(not isinstance(v, str) or not v.strip() for v in values.values())
+                or start > end or any(date.fromisoformat(d).isoformat() != d for d in (start, end))):
+            raise ValueError("Named project must preserve its agency, parties and award-period basis")
+        links = {}
+        for field, refs in evidence.items():
+            if not isinstance(refs, list):
+                refs = [refs]
+            if not refs or any(evidence_url(ref) != source for ref in refs):
+                raise ValueError("Named project fields need their exact official original")
+            links[field] = source
+        return values, links
+
+    for item in group["existing_field_fills"]:
+        values, links = verified_fields(item, False)
+        key = item["kt_id"], item["source_url"], item["existing_party_a"], item["existing_party_b"]
+        matches = indexed.get(key, ())
+        if len(matches) != 1 or any(matches[0].get(k) for k in values):
+            raise ValueError("Named project must fill an exact existing partnership")
+        row, = matches
+        row.update(values)
+        row.setdefault("field_source_urls", {}).update(links)
+
+    added = []
+    for item in group["rows"]:
+        values, links = verified_fields(item, True)
+        parties = frozenset((values["party_a"], values["party_b"]))
+        key = item["kt_id"], values["project_name"], parties
+        if values["source_url"] != item["source_url"] or len(parties) != 2 or key in seen:
+            raise ValueError("Named project record must have a distinct counterpart")
+        seen.add(key)
+        added.append({"kt_id": item["kt_id"], **values, "source_urls": [item["source_url"]],
+                      "field_source_urls": links})
+    return added
 
 
 def filed_institutional_holdings(group, approved, existing):
