@@ -327,3 +327,33 @@ def omb_historical_aggregates(group, public_url):
             fields["budget_reconciliation"]="与联邦预算表 16-1 的 2025 财年实际总额一致"
             fields["field_source_urls"]["budget_reconciliation"]=group["published_table_url"]
         yield kid, url, key[1:], fields
+
+
+def issuer_financing_announcements(group, public_url):
+    """Use financing announcement dates and distinct valuation, commitment and credit bases."""
+    if not group:
+        return
+    if group["schema"] != "issuer-financing-announcement-metrics/v1":
+        raise ValueError("Financing observations must come from the original announcement")
+    metrics = {"announced_amount":{"已募集融资额","公布融资额","公布投资额（融资进展）"},
+               "credit_limit":{"循环授信额度"},"post_money":{"投后估值"},"pre_money":{"投前估值"},
+               "committed_capital":{"交割时披露的承诺资本"}}
+    seen = set()
+    for item in group["rows"]:
+        kid, value, measure, metric, day = (item[k] for k in ("kt_id","value","metric_key","metric","announced_on"))
+        url = public_url(item["source_url"])
+        key = kid, measure, day
+        refs = item["field_evidence"]
+        if (key in seen or type(kid) is not int or type(value) is not int or value <= 0 or not url
+                or metric not in metrics[measure] or not item["scope"]
+                or date.fromisoformat(day).isoformat() != day
+                or refs.keys() != {"value","date"} or any(evidence_url(ref)!=url for ref in refs.values())
+                or refs["value"]["source_sha256"]!=refs["date"]["source_sha256"]):
+            raise ValueError("Financing figures must preserve the scope, amount and published disclosure day")
+        seen.add(key)
+        yield kid, url, key[1:], {
+            "metric":metric, "value":value, "unit":"USD", "announcement_date":day,
+            "filing_type":"机构融资公告", "source_channel":"公司原始公告",
+            "financing_measure_basis":item["scope"],
+            "field_source_urls":{"financing_measure_basis":url,"announcement_date":url},
+        }

@@ -293,7 +293,7 @@
         f("unit", "单位", "text", { width: 100 }),
         f("period_end", "报告期末", "date", { width: 120 }),
         f("period_kind", "报告期间口径", "text", { width: 145, valueLabels: {instant: "期末余额", duration: "期间累计"} }),
-        f("announcement_date", "财报发布日期", "date", { width: 145 }),
+        f("announcement_date", "披露日期", "date", { width: 145 }),
         f("filing_type", "申报类型", "text", { width: 150 }),
         f("source_channel", "原始资料类型", "text", { width: 135 }),
         f("notice_day", "公告日", "date", { width: 120 }),
@@ -895,6 +895,7 @@
   };
 
   var T17_AUDIT_FIELDS = {
+    financing_measure_basis: f("financing_measure_basis", "融资指标口径", "text", {width: 220}),
     budget_entity_scope: f("budget_entity_scope", "机构范围", "text", {width: 240}),
     budget_printed_amount: f("budget_printed_amount", "预算原表金额与单位", "text", {width: 180}),
     budget_reconciliation: f("budget_reconciliation", "年度总额对照", "text", {width: 210}),

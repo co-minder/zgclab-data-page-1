@@ -2004,6 +2004,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("scholarly_rss", "学术成果库订阅与作品原件", "T19", "rows"),
         ("warn", "加州雇主变动公告", "T17", "rows"),
         ("omb_historical_aggregates", "OMB 公共预算数据库历史实际汇总", "T17", "rows"),
+        ("issuer_financing_announcements", "公司融资原始公告", "T17", "rows"),
         ("historical_proxy_ownership", "官方历史委托书机构持股表", "T10", "rows"),
         ("institutional_academic_sites", "大学官网教学分校和合作教学点", "T12", "rows"),
         ("federal_subgrants", "联邦转拨资助披露", "T11", "rows"),
