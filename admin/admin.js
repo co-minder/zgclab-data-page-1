@@ -324,7 +324,7 @@
         f("title", "成果名称", "text", { required: true, width: 240 }),
         f("output_type", "成果类型", "text", { width: 130 }),
         f("published_date", "发布日期", "date", { width: 120 }),
-        f("publication_period", "发表年或月（原件）", "text", { width: 156 }),
+        f("publication_period", "发表期间（原件）", "text", { width: 156 }),
         f("authors", "作者", "text", { width: 185 }),
         f("source_channel", "原始资料类型", "text", { width: 135 }),
         f("summary", "摘要", "textarea", { width: 275, rows: 3 })
@@ -919,6 +919,7 @@
     funding_prime_id: f("funding_prime_id", "联邦主奖编号", "text", {width: 165}),
     funding_agency: f("funding_agency", "联邦授予机构", "text", {width: 190}),
     funding_report_action_date: f("funding_report_action_date", "转拨申报所列日期", "date", {width: 170}),
+    funding_subaward_description: f("funding_subaward_description", "转拨项目说明（原始申报）", "textarea", {width: 330, rows: 4}),
     funding_award_year: f("funding_award_year", "授予年份", "text", {width: 130}),
     funding_signed_date: f("funding_signed_date", "主授予签署日", "date", {width: 135}),
     funding_total_outlay: f("funding_total_outlay", "累计支出（USD）", "text", {width: 155}),
@@ -2100,7 +2101,7 @@
       ["T20", "一场会议中的一个分场",
         "舆情活动报道、线索中的议程链接、官方账号活动帖或附件",
         "提取分场名称、日期、起止时间和时区",
-        "从主办方议程页或 PDF 取得排期，结束时间按原件填写"]
+        "从主办方议程页或 PDF 提取分场，逐场时间按原件填写"]
     ].filter(function (route) {
       return Number.isInteger((fieldCoverage[route[0]] || {}).original_linked_rows);
     });

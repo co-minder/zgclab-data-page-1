@@ -1104,7 +1104,34 @@ def merge_federal_subgrants(archived, observations, expected_sha256):
                      for row in previous.values()]}
 
 
-def federal_subgrant_rows(group, approved_scope, *, transactions=False):
+def federal_subgrant_description_index(group, approved_scope):
+    if group is None:
+        return {}
+    if group["schema"] != "zgclab.t18-civilian-subgrant-descriptions.v1":
+        raise ValueError("Unexpected Treasury subgrant description evidence")
+    output = {}
+    for item in group["rows"]:
+        kid, key = item["kt_id"], item["source_report_key"]
+        evidence = item["field_evidence"]
+        original = evidence["source_literal"]
+        value = item["description"]
+        if (type(kid) is not int or kid not in approved_scope or item["tab"] != "T18" or key in output
+                or any(not re.fullmatch(r"[0-9a-f]{64}", item[f])
+                       for f in ("source_report_key", "source_report_fingerprint", "original_snapshot_sha256"))
+                or not re.fullmatch(r"[0-9a-f]{64}", evidence["source_sha256"])
+                or evidence["source_url"] != "https://api.usaspending.gov/api/v2/search/spending_by_award/"
+                or not re.fullmatch(r"/results/\d+/Sub-Award Description", evidence["pointer"])
+                or not re.fullmatch(rf"{kid}-page-\d+\.json", evidence["receipt_file"])
+                or item["awarding_agency"] not in {"Department of Education", "Department of Housing and Urban Development"}
+                or not isinstance(original, str) or value != " ".join(original.split())
+                or display_value(value) != value or not 26 <= len(value) <= 1200
+                or len(re.findall(r"\b[A-Za-z]{3,}\b", value)) < 4):
+            raise ValueError("Treasury subgrant description lacks exact scoped original evidence")
+        output[key] = item
+    return output
+
+
+def federal_subgrant_rows(group, approved_scope, *, transactions=False, descriptions=None):
     """Map first-tier reports without interpreting reported amounts as payments."""
     from datetime import date
 
@@ -1115,6 +1142,8 @@ def federal_subgrant_rows(group, approved_scope, *, transactions=False):
         "award_basis", "prime_award_id",
     }
     counts = Counter()
+    description_index = federal_subgrant_description_index(descriptions, approved_scope) if transactions else {}
+    described = set()
     for record in group.get("rows", ()):
         kid, data = record["ktid"], record["values"]
         evidence = record["field_evidence"]
@@ -1164,9 +1193,19 @@ def federal_subgrant_rows(group, approved_scope, *, transactions=False):
             fields_with_links += ("subaward_public_id",)
         if transactions:
             from archive_public_source_additions import subgrant_transaction
-            projected[report_key] = (group_id, reports, subgrant_transaction(
-                kid, source, funder, agency, award, day, amount, subaward, reports
-            ))
+            row = subgrant_transaction(kid, source, funder, agency, award, day, amount, subaward, reports)
+            if description := description_index.get(report_key):
+                if (description["kt_id"] != kid or description["prime_public_url"] != source
+                        or description["awarding_agency"] != agency
+                        or description["source_report_fingerprint"] != record["source_report_fingerprint"]
+                        or description["original_snapshot_sha256"] != record["source_sha256"]
+                        or description["reported_amount"] != amount or description["reported_action_day"] != day
+                        or description["reported_amount_basis"] != data["award_basis"]):
+                    raise ValueError("Treasury project description does not match the identical published report")
+                row["funding_subaward_description"] = description["description"]
+                row["field_source_urls"]["funding_subaward_description"] = source
+                described.add(report_key)
+            projected[report_key] = group_id, reports, row
             continue
         projected[report_key] = (group_id, reports, {
             **({"subaward_public_id": subaward} if subaward else {}),
@@ -1179,6 +1218,8 @@ def federal_subgrant_rows(group, approved_scope, *, transactions=False):
         })
     if any(counts[group_id] != total for group_id, total, _ in projected.values()):
         raise ValueError("Federal subgrant report group counts are inconsistent")
+    if described != description_index.keys():
+        raise ValueError("Treasury project descriptions did not resolve to existing accepted reports")
     return [row for _, _, row in projected.values()]
 
 
@@ -2277,6 +2318,10 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
     files = {}
     visible_tabs = Counter()
     filing_notes = nonprofit_shareholder_filing_scope(supplement.get("nonprofit_shareholder_scope"), approved_scope)
+    from archive_named_public_agendas import named_public_agendas
+    named_events, named_sessions = named_public_agendas(
+        supplement.get("public_named_agendas"), supplement.get("t20_original_seed_queue"), approved_scope, public_url
+    )
     for tab, name in FILES.items():
         filename = f"{tab}_{name}.js"
         rows = baseline_rows(baseline / filename, tab)
@@ -2307,6 +2352,10 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             append_public(published, cells, tab, civilian_main_events(
                 supplement.get("civilian_main_events"), approved_scope, published[tab], public_url
             ))
+            existing_events = {(row["kt_id"], str(row.get("source_url", "")).rstrip("/"))
+                               for row in published[tab]}
+            append_public(published, cells, tab, (row for row in named_events
+                          if (row["kt_id"], row["source_url"].rstrip("/")) not in existing_events))
         if tab == "T09" and (communications := supplement.get("public_communications")):
             from archive_public_source_additions import institution_public_communications
             basis = digest(f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n".encode())
@@ -2444,7 +2493,16 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             fill_roster_classifications(published[tab], roster, approved_scope, APPROVED_IDS)
 
         files[filename] = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
-    funding_details = federal_subgrant_rows(subgrants or {}, approved_scope, transactions=True)
+    funding_details = federal_subgrant_rows(
+        subgrants or {}, approved_scope, transactions=True,
+        descriptions=supplement.get("civilian_subgrant_descriptions"),
+    )
+    description_rows = [row for row in funding_details if "funding_subaward_description" in row]
+    if description_rows:
+        source_extensions.append({"label": "财政部一级转拨申报原始项目说明", "tab": "T18",
+                                  "records": len(description_rows),
+                                  "institutions": len({row["kt_id"] for row in description_rows})})
+        summary["source_extensions"] = source_extensions
     funding_details.extend(education_transaction(award) for award in awards)
     funding_details.extend(prime_awards)
     from archive_public_source_additions import documented_award_details, uk_procurement_contracts
@@ -2456,7 +2514,17 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
     funding_details.extend(uk_contracts)
     extra = extension_tables(root, json.loads((root / "delivery.json").read_bytes())["files"],
                              approved_scope, authenticated_file, public_url, supplement,
-                             funding_details=funding_details)
+                             funding_details=funding_details, named_sessions=named_sessions)
+    if named_sessions:
+        source_extensions.append({"label": "原始三表回采主办方活动和分场议程", "tab": "T20",
+                                  "records": len(named_sessions),
+                                  "institutions": len({kid for kid, _, _ in named_sessions})})
+        summary["source_extensions"] = source_extensions
+    if metadata := supplement.get("t19_metadata"):
+        source_extensions.append({"label": "出版社原件的署名、期次与发布日期", "tab": "T19",
+                                  "records": len(metadata["rows"]),
+                                  "institutions": len({row["kt_id"] for row in metadata["rows"]})})
+        summary["source_extensions"] = source_extensions
     if uk_contracts:
         keys = {(row["kt_id"], row["funding_transaction_id"]) for row in uk_contracts}
         accepted = [row for row in extra["T18"] if (row["kt_id"], row.get("funding_transaction_id")) in keys]

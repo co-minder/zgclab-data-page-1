@@ -39,7 +39,7 @@ CIVILIAN_ORGS = {1001210, 1001290, 1001190, 1002550}
 ORIGINAL_CHANNELS = {"reviewed_news": "舆情表", "reviewed_clue": "线索表", "reviewed_social": "社媒表"}
 
 
-def extension_tables(root, sums, scope, read_signed, public_url, supplemental, *, funding_details=()):
+def extension_tables(root, sums, scope, read_signed, public_url, supplemental, *, funding_details=(), named_sessions=()):
     tables = {tab: {} for tab in FILES}
     raw_financial_periods = {}
 
@@ -227,6 +227,8 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental, *
             if key not in known_publications:
                 add("T19", kid, url, (key[1],), **values)
                 known_publications.add(key)
+    from archive_t19_public_metadata import apply_research_metadata
+    apply_research_metadata(tables["T19"].values(), (supplemental or {}).get("t19_metadata"), public_url)
     apply_research_abstracts(tables["T19"].values(), (supplemental or {}).get("research_abstracts", {}), public_url)
     apply_research_translations(tables["T19"].values(), (supplemental or {}).get("research_translations", {}))
     for group in ("issuer_agenda", "issuer_session_transcripts", "historical_investor_agendas",
@@ -238,6 +240,18 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental, *
     apply_agenda_timezone_fills(
         tables["T20"].values(), (supplemental or {}).get("official_t20_agenda_timezone_fills"), public_url
     )
+
+    existing = {(row["kt_id"], row["source_url"], row.get("session_name"), row.get("session_date"))
+                for row in tables["T20"].values()}
+    for kid, values, channels in named_sessions:
+        details = values.copy()
+        url = details.pop("source_url")
+        identity = kid, url, details["session_name"], details["session_date"]
+        if identity not in existing:
+            add("T20", kid, url, ("named_agenda", *identity[1:]), **details,
+                source_channel="、".join(ORIGINAL_CHANNELS[channel] for channel in channels),
+                field_source_urls=dict.fromkeys(details, url))
+            existing.add(identity)
 
     annuals = [(supplemental or {}).get("sec_annual"), *(supplemental or {}).get("additional_sec_annual", [])]
     for group in annuals:
