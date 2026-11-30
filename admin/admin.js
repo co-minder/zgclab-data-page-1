@@ -958,6 +958,9 @@
   };
 
   var T01_PROFILE_FIELDS = {
+    irs_reported_formation_year: f("irs_reported_formation_year", "IRS 申报的法律设立年份", "text", {width: 190}),
+    irs_organization_purpose: f("irs_organization_purpose", "机构申报的宗旨（原文）", "textarea", {width: 345, rows: 4}),
+    irs_purpose_reporting_period_end: f("irs_purpose_reporting_period_end", "宗旨申报期末", "date", {width: 150}),
     registered_legal_name: f("registered_legal_name","登记或备案主体名称","text",{width:230}),
     legal_formation_jurisdiction: f("legal_formation_jurisdiction","法定设立辖区","text",{width:145}),
     legal_entity_type: f("legal_entity_type","登记机关列示的类型","text",{width:190}),
@@ -1112,6 +1115,10 @@
       content = '<a href="' + esc(headEvidence.url) + '" target="_blank" rel="noopener noreferrer" title="' +
         esc(headEvidence.role) + '">' + esc(value) + '</a><br><small class="zga-muted">' +
         esc(dateLabel + " " + headEvidence.day) + '</small>';
+    }
+    if (verified && def.code === "T09" && key === "network_assets" && validLink(value) &&
+        String(row.asset_type).startsWith("机构官方账号（")) {
+      return '<a href="' + esc(value) + '" target="_blank" rel="noopener noreferrer">' + esc(value) + '</a>';
     }
     var fieldSource = verified && row.field_source_urls && validLink(row.field_source_urls[key]);
     var linkedText = fieldSource && displayValue(fieldValueLabel(value, field));
@@ -2020,13 +2027,14 @@
       });
       var rows = fields.map(function (field) {
         var n = data.fields[field.key] || 0;
-        return rsiRow(esc(field.label), [rsiNumber(n), rsiNumber(data.rows - n)]);
+        var institutions = data.institutions_by_field ? data.institutions_by_field[field.key] || 0 : null;
+        return rsiRow(esc(field.label), [rsiNumber(n), rsiNumber(data.rows - n), rsiNumber(institutions)]);
       });
       return '<details><summary>' + esc(tab.label) + " · " + rsiNumber(data.rows) +
-        " 条</summary>" + rsiTable(tab.label + "字段覆盖", ["字段","有值记录","空白或未披露"], rows) + "</details>";
+        " 条</summary>" + rsiTable(tab.label + "字段覆盖", ["字段","有值记录","空白或未披露","有值机构"], rows) + "</details>";
     }).join("");
     return rsiSection("rsi-field-coverage", "字段覆盖明细", body,
-      "每栏按已展示的记录统计。展开栏目即可查看各字段的有值和缺失记录数。");
+      "每栏按已展示的记录统计。有值机构按机构去重，每家机构至少有一条记录在该字段有值。");
   }
 
   function renderRsiView() {

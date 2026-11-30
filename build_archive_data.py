@@ -2526,6 +2526,21 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
                                       "records": filled,
                                       "institutions": len({row["kt_id"] for row in metrics["rows"]})})
             summary["source_extensions"] = source_extensions
+        if tab == "T08" and (employer_categories := supplement.get("t08_employer_categories")):
+            from archive_t08_employer_categories import fill_t08_employer_categories
+            filled = fill_t08_employer_categories(employer_categories, approved_scope, published[tab])
+            source_extensions.append({"label": "雇主原件所列用工工时与聘用类别", "tab": tab,
+                                      "records": filled,
+                                      "institutions": len({row["match"]["kt_id"] for row in employer_categories["rows"]})})
+            summary["source_extensions"] = source_extensions
+        if tab == "T09" and (official_accounts := supplement.get("official_public_social_accounts")):
+            from archive_t09_public_accounts import official_public_social_accounts
+            rows = official_public_social_accounts(official_accounts, approved_scope, published[tab], public_url)
+            append_public(published, cells, tab, rows)
+            source_extensions.append({"label": "机构官网页脚列出的公开账号", "tab": tab,
+                                      "records": len(rows),
+                                      "institutions": len({row["kt_id"] for row in rows})})
+            summary["source_extensions"] = source_extensions
         shown = Counter(row["kt_id"] for row in published[tab])
         for kid in sorted(approved_scope):
             cell = cells[f"{kid}/{tab}"]
@@ -2555,6 +2570,13 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             from archive_official_dates import fill_roster_classifications
             fill_roster_classifications(published[tab], roster, approved_scope, APPROVED_IDS)
 
+        if tab == "T01" and (purposes := supplement.get("irs_organization_purpose")):
+            from archive_irs_organization_purpose import fill_irs_purposes
+            basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
+            filled = fill_irs_purposes(purposes, approved_scope, published[tab], digest(basis.encode()))
+            source_extensions.append({"label": "IRS 机构申报的法律设立年份及宗旨", "tab": tab,
+                                      "records": filled, "institutions": filled})
+            summary["source_extensions"] = source_extensions
         files[filename] = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
     funding_details = federal_subgrant_rows(
         subgrants or {}, approved_scope, transactions=True,
@@ -2626,9 +2648,17 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
     metadata_fields = {"kt_id", "source_urls", "field_source_urls", "source_url", "roster_classification_fields"}
     coverage_by_field = {}
     for tab, rows in {**published, **extra}.items():
-        counts = Counter(field for row in rows for field, value in row.items()
-                         if field not in metadata_fields and populated_business_field(value))
-        coverage_by_field[tab] = {"rows": len(rows), "fields": dict(sorted(counts.items()))}
+        counts = Counter()
+        institutions_by_field = {}
+        for row in rows:
+            for field, value in row.items():
+                if field not in metadata_fields and populated_business_field(value):
+                    counts[field] += 1
+                    institutions_by_field.setdefault(field, set()).add(row["kt_id"])
+        coverage_by_field[tab] = {"rows": len(rows), "fields": dict(sorted(counts.items())),
+                                  "institutions_by_field": {
+                                      field: len(institutions_by_field[field]) for field in sorted(institutions_by_field)
+                                  }}
         if tab in EXTRA_FILES:
             linked_rows = [
                 row for row in rows
