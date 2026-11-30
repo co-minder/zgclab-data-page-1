@@ -2181,6 +2181,14 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
                     or not all(re.fullmatch(r"[a-f0-9]{64}", case[name]) for name in ("coverage_sha256", "delivery_sha256"))):
                 raise ValueError("Cold-start case is outside the published archive scope")
         summary["live_onboarding"] = live
+    if transfer := supplement.get("history_transfer_agreements"):
+        from archive_history_transfer_agreements import transfer_agreements
+        agreements = list(transfer_agreements(transfer, approved_scope, published["T14"], public_url))
+        append_public(published, cells, "T14", agreements)
+        if agreements:
+            source_extensions.append({"label": "大学官网转学协议目录与原件", "tab": "T14",
+                                      "records": len(agreements),
+                                      "institutions": len({r["kt_id"] for r in agreements})})
     if source_extensions:
         summary["source_extensions"] = source_extensions
     from archive_academic_units import academic_units

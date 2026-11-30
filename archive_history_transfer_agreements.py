@@ -1,0 +1,42 @@
+"""Intake first-party History transfer articulation agreements into cooperation T14."""
+import re
+from urllib.parse import urlsplit
+
+from archive_public_source_additions import evidence_url
+
+
+def transfer_agreements(group, approved, existing, public_url):
+    if not group:
+        return
+    catalog = group["catalog_url"]
+    prefix = "https://www.astate.edu/admissions-and-aid/undergraduate-admissions/transfer-partnerships-with-other-institutions/"
+    if (group["schema"] != "official_history_transfer_agreements/v1" or catalog != prefix + "index.html"
+            or not re.fullmatch(r"[a-f0-9]{64}", group["catalog_sha256"])):
+        raise ValueError("Transfer agreements need the official catalog receipt")
+    required = {"party_a", "party_b", "project_name", "cooperation_status", "source_url"}
+    existing_urls = {row.get("source_url") for row in existing}
+    seen = set()
+    for row in group["rows"]:
+        kid, values, refs = row["kt_id"], row["values"], row["field_evidence"]
+        if kid not in approved:
+            continue
+        url = public_url(values["source_url"])
+        key = kid, values["party_b"].casefold(), values["project_name"]
+        if (type(kid) is not int or kid != 1002550 or row["tab"] != "T14"
+                or not required <= values.keys() <= required | {"time_period"}
+                or refs.keys() != values.keys() or key in seen or url in existing_urls or not url
+                or not url.startswith(prefix + "agreements-with-other-schools/")
+                or urlsplit(url).query or urlsplit(url).fragment
+                or evidence_url(refs["source_url"]) != catalog
+                or refs["source_url"]["source_sha256"] != group["catalog_sha256"]
+                or refs["source_url"]["source_literal"] != url
+                or any(evidence_url(refs[field]) != url or refs[field]["source_sha256"] != row["pdf_sha256"]
+                       for field in refs.keys() - {"source_url"})
+                or values["party_a"] != refs["party_a"]["source_literal"]
+                or values["party_b"] != refs["party_b"]["source_literal"]):
+            raise ValueError("Transfer agreement must retain distinct institutions and its linked official PDF")
+        seen.add(key)
+        existing_urls.add(url)
+        yield {"kt_id": kid, **values, "field_source_urls": {
+            field: evidence_url(ref) for field, ref in refs.items() if field != "source_url"
+        }}
