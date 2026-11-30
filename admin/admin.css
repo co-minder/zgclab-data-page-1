@@ -927,13 +927,6 @@
   background: #eef5ff; color: #244a85; font-size: 12px;
 }
 
-.admin-app .zga-cell-preview {
-  max-block-size: 5lh;
-  overflow: hidden;
-}
-.admin-app .zga-cell-preview.is-expanded,
-.admin-app .zga-cell-preview:focus-within { max-block-size: none; }
-.admin-app .zga-cell-toggle,
 .admin-app .zga-llm-mark {
   background: none;
   border: 0;
@@ -943,7 +936,6 @@
   cursor: pointer;
   padding: 2px 0;
 }
-.admin-app .zga-cell-toggle:hover,
 .admin-app .zga-llm-mark:hover { text-decoration: underline; }
 .admin-app .zga-llm-mark span { vertical-align: super; margin-inline-start: 2px; }
 .admin-app .zga-photo-credit { display: block; line-height: 1.35; margin-block-start: 3px; }

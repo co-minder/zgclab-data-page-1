@@ -791,7 +791,6 @@
     view.innerHTML = "";
     view.appendChild(app);
     bindApp(app);
-    updateCellPreviews(app);
     startWatermark(app);
     return app;
   }
@@ -1519,13 +1518,7 @@
     return content;
   }
 
-  function cellPreview(content, label) {
-    return '<div class="zga-cell-preview">' + content +
-      '</div><button type="button" class="zga-cell-toggle" data-act="toggle-cell" aria-expanded="false" aria-label="' +
-      esc("展开" + label) + '" hidden>展开</button>';
-  }
-
-  function recordFields(def, row, verified, preview) {
+  function recordFields(def, row, verified) {
     var columns = detailColumns(def, verified, [row]).slice();
     def.fields.forEach(function (field) {
       if (columns.indexOf(field.key) < 0 && !Object.values(ARCHIVE_EXISTING_ZH).includes(field.key)) {
@@ -1539,7 +1532,6 @@
     });
     return '<dl class="zga-record-fields">' + columns.map(function (key) {
       var content = renderField(def, row, key, verified);
-      if (preview) content = cellPreview(content, resolveField(def, key).label);
       return '<div class="zga-record-field" data-field="' + esc(key) + '"><dt>' +
         archiveFieldTitle(def, key) + '</dt><dd>' + content + '</dd></div>';
     }).join("") + '</dl>';
@@ -1550,7 +1542,7 @@
     if (pageData.total === 1 && pageData.items.length === 1) {
       var entry = pageData.items[0];
       return '<article class="zga-record-card" aria-label="' + esc(def.label + "记录详情") + '">' +
-        recordFields(def, entry.row, verified, true) +
+        recordFields(def, entry.row, verified) +
         '<div class="zga-record-actions">' + rowOps(def.code, entry.key) + '</div></article>';
     }
     var columns = detailColumns(def, verified, getRows(currentKtId, def.code));
@@ -1579,7 +1571,7 @@
         columns.forEach(function (key) {
           cells.push('<td role="cell" data-field="' + esc(key) + '">' +
             '<span class="zga-field-caption">' + archiveFieldTitle(def, key) + '</span>' +
-            cellPreview(renderField(def, entry.row, key, verified), resolveField(def, key).label + " · 第 " + seq + " 条") +
+            renderField(def, entry.row, key, verified) +
             '</td>');
         });
         cells.push('<td role="cell" class="zga-ops">' + rowOps(def.code, entry.key) + '</td>');
@@ -3011,21 +3003,7 @@
   }
 
   /* ---------- 事件绑定 ---------- */
-  function updateCellPreviews(root) {
-    root.querySelectorAll(".zga-cell-preview").forEach(function (preview) {
-      if (preview.classList.contains("is-expanded")) return;
-      preview.nextElementSibling.hidden = preview.scrollHeight <= preview.clientHeight + 1;
-    });
-  }
-
   function bindApp(root) {
-    if (root.querySelector(".zga-cell-preview")) {
-      var observer = new ResizeObserver(function () {
-        if (root.isConnected) updateCellPreviews(root);
-        else observer.disconnect();
-      });
-      observer.observe(root);
-    }
     root.addEventListener("error", function (event) {
       var node = event.target.closest && event.target.closest(".zga-archive-avatar img");
       if (!node) return;
@@ -3039,12 +3017,6 @@
       var act = target.getAttribute("data-act");
       if (act === "field-help") {
         openArchiveFieldHelp(TAB_BY_CODE[target.getAttribute("data-code")], target.getAttribute("data-help-key"), target);
-      } else if (act === "toggle-cell") {
-        var preview = target.previousElementSibling;
-        var expanded = preview.classList.toggle("is-expanded");
-        target.textContent = expanded ? "收起" : "展开";
-        target.setAttribute("aria-expanded", String(expanded));
-        target.setAttribute("aria-label", target.getAttribute("aria-label").replace(/^(展开|收起)/, expanded ? "收起" : "展开"));
       } else if (act === "expand-row") {
         openRecordDetails(target.getAttribute("data-code"), target.getAttribute("data-key"), target);
       } else if (act === "close-record") {
