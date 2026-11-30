@@ -883,8 +883,7 @@
   .admin-app .zga-rsi-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-.admin-app .zga-archive-identity,
-.admin-app .zga-field-title { display: inline-flex; align-items: center; gap: 9px; min-width: 0; }
+.admin-app .zga-archive-identity { display: inline-flex; align-items: center; gap: 9px; min-width: 0; }
 .admin-app .zga-archive-identity > span:last-child { min-width: 0; }
 .admin-app .zga-archive-avatar {
   flex: none; display: inline-grid; place-items: center; width: 42px; height: 42px;
@@ -897,10 +896,15 @@
 .admin-app .zga-cover-identity { gap: 14px; }
 .admin-app .zga-cover-identity .zga-archive-avatar { width: 64px; height: 64px; }
 .admin-app .zga-field-help {
-  display: inline-grid; place-items: center; min-width: 22px; min-height: 22px; padding: 0 3px;
-  border-radius: 50%; border: 1px solid #a2b1c9; color: #244a85; background: #f4f8fd;
-  cursor: pointer; font: inherit; font-size: 12px; font-weight: 700;
+  position: relative; display: inline-grid; place-items: center;
+  width: 10px; height: 10px; margin: 0 0 0 2px; padding: 0;
+  vertical-align: super; border: 0; border-radius: 2px;
+  color: #486794; background: transparent; cursor: pointer;
+  font-family: inherit; font-size: 10px; line-height: 1; font-weight: 700;
 }
+.admin-app .zga-field-help::before { position: absolute; inset: -7px; content: ""; }
+.admin-app .zga-field-help:hover,
+.admin-app .zga-field-help[aria-expanded="true"] { color: #1d5be0; text-decoration: underline; }
 .admin-app .zga-field-help:focus-visible { outline: 2px solid #1d5be0; outline-offset: 2px; }
 .zga-field-help-popover {
   position: fixed; inset: auto; z-index: 1000; margin: 0; box-sizing: border-box;
@@ -917,7 +921,6 @@
 .admin-app .zga-archive-avatar img { position: relative; background: #f0f4fa; }
 .admin-app .zga-photo-source { font-size: 12px; }
 .admin-app .zga-photo-credit { color: var(--zga-muted); font-size: 10px; overflow-wrap: anywhere; }
-.admin-app .zga-field-title .zga-field-help { align-self: flex-start; margin-top: -4px; }
 .admin-app .zga-tag-list { display: flex; flex-wrap: wrap; gap: 5px; }
 .admin-app .zga-record-tag {
   border: 1px solid #c8dcfb; border-radius: 10px; padding: 2px 7px;
