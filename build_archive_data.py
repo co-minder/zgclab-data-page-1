@@ -2329,6 +2329,15 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         if tab == "T10" and (investors := supplement.get("issuer_named_investors")):
             from archive_public_source_additions import issuer_named_investors
             append_public(published, cells, tab, issuer_named_investors(investors, approved_scope, published[tab]))
+        if risk_dates and tab in risk_dates["existing_table_sha256"]:
+            from archive_official_dates import fill_risk_source_dates
+            basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
+            fill_risk_source_dates(tab, published[tab], risk_dates, digest(basis.encode()), public_url)
+        if tab in {"T02", "T03"} and (civil := supplement.get("civil_dispositions")):
+            from archive_public_source_additions import civil_dispositions
+            append_public(published, cells, tab, civil_dispositions(
+                civil, tab, approved_scope, published[tab], public_url, display_value
+            ))
         shown = Counter(row["kt_id"] for row in published[tab])
         for kid in sorted(approved_scope):
             cell = cells[f"{kid}/{tab}"]
@@ -2350,10 +2359,6 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             from archive_official_dates import fill_roster_classifications
             fill_roster_classifications(published[tab], roster, approved_scope, APPROVED_IDS)
 
-        if risk_dates and tab in risk_dates["existing_table_sha256"]:
-            from archive_official_dates import fill_risk_source_dates
-            basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
-            fill_risk_source_dates(tab, published[tab], risk_dates, digest(basis.encode()), public_url)
         files[filename] = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
     funding_details = federal_subgrant_rows(subgrants or {}, approved_scope, transactions=True)
     funding_details.extend(education_transaction(award) for award in awards)
