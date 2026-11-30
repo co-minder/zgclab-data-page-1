@@ -2007,6 +2007,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("icims_exact_recruitment_fields", "iCIMS 官网职位薪酬与所属项目", "T08", "rows"),
         ("cfr_restricted_donor_catalog", "CFR 年报机构项目捐助名录", "T11", "rows"),
         ("audited_endowment_notes", "经审计的捐赠基金附注", "T13", "rows"),
+        ("audited_endowment_components", "审计附注的捐赠基金分项与拨付", "T13", "rows"),
         ("astate_official_endowments", "校区审计附注与具名捐赠基金", "T13", "rows"),
         ("public_communications", "机构官网发布入口", "T09", "additions"),
         ("official_funding_by_institution", "捐助方年报项目资助与财政部成交记录", "T11", "rows"),
@@ -2319,6 +2320,11 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         if tab == "T08" and (icims_fields := supplement.get("icims_exact_recruitment_fields")):
             from archive_icims_fields import fill_icims_fields
             fill_icims_fields(icims_fields, approved_scope, published[tab])
+        if tab == "T13" and (components := supplement.get("audited_endowment_components")):
+            from archive_audited_endowment_components import apply_audited_endowment_components
+            append_public(published, cells, tab, apply_audited_endowment_components(
+                published[tab], components, approved_scope, public_url
+            ))
         shown = Counter(row["kt_id"] for row in published[tab])
         for kid in sorted(approved_scope):
             cell = cells[f"{kid}/{tab}"]

@@ -16,7 +16,8 @@ def transfer_agreements(group, approved, existing, public_url):
         return
     catalog = group["catalog_url"]
     prefix = "https://www.astate.edu/admissions-and-aid/undergraduate-admissions/transfer-partnerships-with-other-institutions/"
-    majors = {"Accounting": "会计学理学学士转学衔接", "Sociology": "社会学文学学士转学衔接"}
+    majors = {"Accounting": "会计学理学学士转学衔接", "Sociology": "社会学文学学士转学衔接",
+              "English": "英语文学学士转学衔接", "Communication Studies": "传播学文学学士转学衔接"}
     schema = group["schema"]
     subject_label = majors.get(group.get("major"))
     if schema == "official_history_transfer_agreements/v1":
