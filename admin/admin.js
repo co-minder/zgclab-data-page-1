@@ -66,7 +66,7 @@
       fields: [
         f("risk_point", "风险点", "text", { required: true, width: 180 }),
         f("risk_desc", "风险描述", "textarea", { width: 320, rows: 3 }),
-        f("risk_level", "风险等级", "select", { required: true, options: ["高", "中", "低"], width: 100 }),
+        f("risk_level", "风险等级", "select", { required: true, options: ["未识别到风险", "低", "中", "高", "证据不足"], width: 124 }),
         f("discover_time", "发现时间", "date", { width: 120 })
       ],
       columns: ["risk_point", "risk_desc", "risk_level", "discover_time", "confidence"]
@@ -78,7 +78,7 @@
         f("org_name", "关联机构", "text", { width: 180 }),
         f("relationship", "关联关系", "text", { width: 160 }),
         f("risk_desc", "风险描述", "textarea", { width: 320, rows: 3 }),
-        f("risk_level", "风险等级", "select", { required: true, options: ["高", "中", "低"], width: 100 }),
+        f("risk_level", "风险等级", "select", { required: true, options: ["未识别到风险", "低", "中", "高", "证据不足"], width: 124 }),
         f("discover_time", "发现时间", "date", { width: 120 })
       ],
       columns: ["risk_point", "org_name", "relationship", "risk_desc", "risk_level", "discover_time", "confidence"]
@@ -88,7 +88,7 @@
       fields: [
         f("risk_point", "风险点", "text", { required: true, width: 180 }),
         f("risk_desc", "风险描述", "textarea", { width: 320, rows: 3 }),
-        f("risk_level", "风险等级", "select", { required: true, options: ["高", "中", "低"], width: 100 }),
+        f("risk_level", "风险等级", "select", { required: true, options: ["未识别到风险", "低", "中", "高", "证据不足"], width: 124 }),
         f("discover_time", "发现时间", "date", { width: 120 })
       ],
       columns: ["risk_point", "risk_desc", "risk_level", "discover_time", "confidence"]
@@ -98,7 +98,7 @@
       fields: [
         f("risk_point", "风险点", "text", { required: true, width: 180 }),
         f("risk_desc", "风险描述", "textarea", { width: 320, rows: 3 }),
-        f("risk_level", "风险等级", "select", { required: true, options: ["高", "中", "低"], width: 100 }),
+        f("risk_level", "风险等级", "select", { required: true, options: ["未识别到风险", "低", "中", "高", "证据不足"], width: 124 }),
         f("discover_time", "发现时间", "date", { width: 120 })
       ],
       columns: ["risk_point", "risk_desc", "risk_level", "discover_time", "confidence"]
@@ -440,6 +440,24 @@
       return '<span class="zga-cell" title="' + esc(text) + '">' + links.join("；") + '</span>';
     }
     return '<span class="zga-cell" title="' + esc(text) + '">' + esc(text) + '</span>';
+  }
+
+  function archiveImage(image, name, kind) {
+    var initials = String(name || "").trim();
+    initials = /[\u3400-\u9fff]/.test(initials) ? initials.slice(0, 2) :
+      initials.split(/\s+/).slice(0, 2).map(function (word) { return word[0] || ""; }).join("").toUpperCase();
+    var content = '<span aria-hidden="true">' + esc(initials || (kind === "person" ? "人" : "机构")) + '</span>';
+    var embedded = typeof image === "string" && /^data:image\/webp;base64,[A-Za-z0-9+/]+=*$/.test(image);
+    if (embedded) {
+      content += '<img src="' + esc(image) + '" width="48" height="48" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">';
+    }
+    var description = kind === "person" ? "人员照片" : "机构图片";
+    return '<span class="zga-archive-avatar zga-archive-avatar-' + kind + '" role="img" aria-label="' +
+      esc(description + (embedded ? "" : "占位")) + '">' + content + '</span>';
+  }
+
+  function institutionImage(id, name) {
+    return archiveImage((window.ZGCLAB_ARCHIVE_LOGOS || {})[String(id)], name, "institution");
   }
 
   function specialistNameHtml(ktId, name) {
@@ -808,7 +826,8 @@
         body += '<tr>' +
           '<td class="zga-seq">' + seq + '</td>' +
           '<td>' + cellHtml(kt) + '</td>' +
-          '<td>' + (specialistNameHtml(kt, name) || cellHtml(name)) + '</td>' +
+          '<td><div class="zga-archive-identity">' + institutionImage(kt, name) +
+          '<span>' + (specialistNameHtml(kt, name) || cellHtml(name)) + '</span></div></td>' +
           '<td>' + cellHtml(inst.type) + '</td>' +
           '<td>' + cellHtml(inst.country) + '</td>' +
           '<td>' + cellHtml(coverageText(inst, snapshot, tabs)) + '</td>' +
@@ -915,7 +934,76 @@
     });
   }
 
+  function fieldHelp(def, key) {
+    var field = resolveField(def, key);
+    if (key === "risk_level") return {summary: "按该事项公开材料所示的影响判断。DeepSeek 对一条事项给出辅助判断。",
+      options: ["未识别到风险 · 材料能够说明事项，且所述范围未见具体风险",
+        "低 · 有具体但较有限的影响", "中 · 有实质影响，范围有限", "高 · 有明确重大不利后果或重大法律约束",
+        "证据不足 · 材料尚不足以作出判断", "尚未评估 · 还没有生成判断"]};
+    if (key === "confidence") return {summary: "衡量材料对该判断的支持程度。",
+      options: ["高 · 有范围和结论明确的官方文件或正式披露", "中 · 来源可追溯，范围或状态还有不确定处",
+        "低 · 材料支持有限", "证据不足 · 无法可靠判断", "尚未评估 · 还没有生成判断"]};
+    if (field.type === "tags") {
+      var tagRules = ((window.ZGCLAB_ARCHIVE_TAG_RULES || {})[def.code] || {})[key];
+      if (tagRules) return {
+        summary: "系统根据这条档案的类型、名称或公开描述归类。标签按表中规则顺序选择，每条最多三项，机构类型只选一项。原有标签继续显示。",
+        options: tagRules.map(function (option) { return option.label + " · " + option.rule; })
+      };
+      return {summary: "可填多个标签，用分号或顿号分隔。下面列出该栏目已录入的全部标签。", tags: true};
+    }
+    if (key.startsWith(ARCHIVE_ZH_PREFIX) || Object.values(ARCHIVE_EXISTING_ZH).includes(key) ||
+        (ARCHIVE_NAME_PAIRS[def.code] || [])[0] === key) {
+      return {summary: key === "person_name" ? "已有中文姓名沿用来源写法。根据英文原名生成的近似译名标为音译。" :
+        "中文列来自同一条记录。已有中文沿用原文，英文内容显示译文，来源链接在原字段或记录中。"};
+    }
+    if (field.type === "select" && field.options && field.options.length) {
+      return {summary: "该字段可选的值。", options: field.options.map(function (value) { return fieldValueLabel(value, field); })};
+    }
+    return null;
+  }
+
+  function archiveFieldTitle(def, key) {
+    var field = resolveField(def, key);
+    var label = '<span>' + esc(field.label) + '</span>';
+    if (!fieldHelp(def, key)) return label;
+    return '<span class="zga-field-title">' + label +
+      '<button type="button" class="zga-field-help" data-act="field-help" data-code="' + esc(def.code) +
+      '" data-help-key="' + esc(key) + '" aria-haspopup="dialog" aria-label="' + esc(field.label + " · 字段说明") +
+      '">?</button></span>';
+  }
+
+  function openArchiveFieldHelp(def, key, trigger) {
+    var help = def && fieldHelp(def, key);
+    if (!help) return;
+    var options = help.options || [];
+    if (help.tags) {
+      var values = new Set();
+      var published = window[def.globalName] || [];
+      published.concat(getRows(currentKtId, def.code)).forEach(function (row) {
+        var raw = row[key];
+        if (Array.isArray(raw)) raw.forEach(function (value) { if (String(value).trim()) values.add(String(value).trim()); });
+        else if (typeof raw === "string") normalizeFieldValue({type: "tags"}, raw).forEach(function (value) { values.add(value); });
+      });
+      options = Array.from(values).sort(function (a, b) { return a.localeCompare(b, "zh-CN"); });
+    }
+    var title = resolveField(def, key).label + " · 说明";
+    var dialog = document.createElement("dialog");
+    dialog.className = "zga-field-help-dialog";
+    dialog.setAttribute("aria-label", title);
+    dialog.innerHTML = '<header class="zga-help-heading"><h3>' + esc(title) +
+      '</h3><form method="dialog"><button type="submit" class="zga-icon-btn" aria-label="关闭字段说明" autofocus>×</button></form></header>' +
+      '<p>' + esc(help.summary) + '</p>' +
+      (options.length ? '<ul>' + options.map(function (value) { return '<li>' + esc(value) + '</li>'; }).join("") + '</ul>' :
+        help.tags ? '<p>暂无已录入标签。</p>' : '');
+    trigger.closest(".admin-app").appendChild(dialog);
+    dialog.addEventListener("close", function () { dialog.remove(); if (trigger.isConnected) trigger.focus(); });
+    dialog.showModal();
+  }
+
   function resolveField(def, key) {
+    if (key === "archive_institution_image") return f(key, "机构图片", "text", {width: 110});
+    if (key === "archive_person_image") return f(key, "人员照片", "text", {width: 105});
+
     if (key.startsWith(ARCHIVE_ZH_PREFIX)) {
       var source = resolveField(def, key.slice(ARCHIVE_ZH_PREFIX.length));
       return Object.assign({}, source, {key: key, label: source.label + "（中文）", type: "text", valueLabels: null});
@@ -1170,6 +1258,8 @@
   function detailColumns(def, verified, rows) {
     var columns = verified && def.columns.indexOf("source_url") < 0
       ? def.columns.concat(["source_url"]) : def.columns;
+    if (def.code === "T01") columns = ["archive_institution_image"].concat(columns);
+    if (def.code === "T07") columns = ["archive_person_image"].concat(columns);
     if (!rows || !rows.length) return columns;
     if (!verified) return archiveBilingualColumns(def, rows, columns);
     var extra = supplementalFieldDefinitions(def);
@@ -1185,6 +1275,16 @@
   }
 
   function renderField(def, row, key, verified) {
+    if (key === "archive_institution_image") return institutionImage(row.kt_id, row.kt_org_name);
+    if (key === "archive_person_image") {
+      var photo = archiveImage(row.archive_portrait, nameVariants(def, row, "person_name") ||
+        nameVariants(def, row, "person_name_en") || row.person_name, "person");
+      var profile = validLink(row.archive_portrait_profile);
+      return profile ? photo + '<br><a class="zga-photo-source" href="' + esc(profile) +
+        '" target="_blank" rel="noopener noreferrer" title="' + esc(row.archive_portrait_credit || "官方人物资料") + '">' +
+        (row.archive_portrait ? "图片来源" : "官网资料") + '</a>' +
+        (row.archive_portrait_credit ? '<br><small class="zga-photo-credit">' + esc(row.archive_portrait_credit) + '</small>' : '') : photo;
+    }
     var sourceField = key.startsWith(ARCHIVE_ZH_PREFIX) ? key.slice(ARCHIVE_ZH_PREFIX.length) :
       Object.keys(ARCHIVE_EXISTING_ZH).find(function (field) { return ARCHIVE_EXISTING_ZH[field] === key; });
     if (sourceField) {
@@ -1315,6 +1415,16 @@
       }[row.founding_date_basis];
       if (foundingLabel) content += '<br><small class="zga-muted">' + esc(foundingLabel) + '</small>';
     }
+    var derivedTags = row.archive_rule_tags && row.archive_rule_tags[key];
+    if (Array.isArray(derivedTags)) {
+      var recordedTags = normalizeFieldValue({type: "tags"}, value);
+      content = '<div class="zga-tag-list">' + Array.from(new Set(recordedTags.concat(derivedTags))).map(function (tag) {
+        return '<span class="zga-record-tag">' + esc(tag) + '</span>';
+      }).join("") + '</div>';
+    }
+    if ((value == null || value === "") && /^T0[2-5]$/.test(def.code) && (key === "risk_level" || key === "confidence")) {
+      content = cellHtml("尚未评估", field);
+    }
     var assessment = row.model_risk_assessment;
     if (assessment && (key === "risk_level" || key === "confidence")) {
       if ((assessment.insufficient || []).includes(key)) content = cellHtml("证据不足", field);
@@ -1346,7 +1456,7 @@
     });
     return '<dl class="zga-record-fields">' + columns.map(function (key) {
       return '<div class="zga-record-field" data-field="' + esc(key) + '"><dt>' +
-        esc(resolveField(def, key).label) + '</dt><dd>' + renderField(def, row, key, verified) + '</dd></div>';
+        archiveFieldTitle(def, key) + '</dt><dd>' + renderField(def, row, key, verified) + '</dd></div>';
     }).join("") + '</dl>';
   }
 
@@ -1364,7 +1474,8 @@
     columns.forEach(function (key) {
       var field = resolveField(def, key);
       widths.push(field.width || 160);
-      heads.push('<th scope="col" role="columnheader">' + esc(field.label) + '</th>');
+      heads.push('<th scope="col" role="columnheader" aria-label="' + esc(field.label) + '">' +
+        archiveFieldTitle(def, key) + '</th>');
     });
     widths.push(112);
     heads.push('<th scope="col" role="columnheader" class="zga-ops-head">操作</th>');
@@ -1381,9 +1492,8 @@
           'data-act="expand-row" data-code="' + def.code + '" data-key="' + esc(entry.key) +
           '" aria-haspopup="dialog" aria-label="展开第 ' + seq + ' 条记录">展开</button></div></td>'];
         columns.forEach(function (key) {
-          var label = resolveField(def, key).label;
           cells.push('<td role="cell" data-field="' + esc(key) + '">' +
-            '<span class="zga-field-caption" aria-hidden="true">' + esc(label) + '</span>' +
+            '<span class="zga-field-caption">' + archiveFieldTitle(def, key) + '</span>' +
             renderField(def, entry.row, key, verified) + '</td>');
         });
         cells.push('<td role="cell" class="zga-ops">' + rowOps(def.code, entry.key) + '</td>');
@@ -1680,7 +1790,8 @@
       '</div>' +
       '<section class="zga-card zga-detail-head">' +
         '<div class="zga-detail-title">' +
-          '<h1' + nameTitle + '>' + (specialistNameHtml(hardKt, name) || esc(name)) + '</h1>' +
+          '<div class="zga-archive-identity zga-cover-identity">' + institutionImage(hardKt, name) +
+          '<h1' + nameTitle + '>' + (specialistNameHtml(hardKt, name) || esc(name)) + '</h1></div>' +
           '<button type="button" class="zga-btn" data-act="refresh-all">全部更新</button>' +
         '</div>' +
         '<dl class="zga-meta">' +
@@ -2812,11 +2923,20 @@
 
   /* ---------- 事件绑定 ---------- */
   function bindApp(root) {
+    root.addEventListener("error", function (event) {
+      var node = event.target.closest && event.target.closest(".zga-archive-avatar img");
+      if (!node) return;
+      var avatar = node.parentNode;
+      avatar.setAttribute("aria-label", avatar.getAttribute("aria-label") + "占位");
+      node.remove();
+    }, true);
     root.addEventListener("click", function (e) {
       var target = e.target && e.target.closest ? e.target.closest("[data-act]") : null;
       if (!target || !root.contains(target)) return;
       var act = target.getAttribute("data-act");
-      if (act === "expand-row") {
+      if (act === "field-help") {
+        openArchiveFieldHelp(TAB_BY_CODE[target.getAttribute("data-code")], target.getAttribute("data-help-key"), target);
+      } else if (act === "expand-row") {
         openRecordDetails(target.getAttribute("data-code"), target.getAttribute("data-key"), target);
       } else if (act === "close-record") {
         target.closest("dialog").close();
@@ -2953,7 +3073,7 @@
   }
 
   document.addEventListener("keydown", function (e) {
-    if (e.key === "Escape" && activeModalClose && document.querySelector(".admin-app #zga-modal-host:not([hidden])")) {
+    if (e.key === "Escape" && !document.querySelector(".zga-field-help-dialog[open]") && activeModalClose && document.querySelector(".admin-app #zga-modal-host:not([hidden])")) {
       e.preventDefault();
       activeModalClose();
     }

@@ -6,7 +6,7 @@ import re
 
 SCHEMA = "zgclab.archive-risk-assessment.v1"
 TABS = {"T02", "T03", "T04", "T05"}
-LEVELS = {"低", "中", "高", "证据不足"}
+LEVELS = {"低", "中", "高", "证据不足", "未识别到风险"}
 SCOPES = {"涉华事项", "一般事项"}
 CHINA = re.compile(r"中国|涉华|在华|对华|驻华|中方|China\b|Chinese\b", re.I)
 
@@ -32,7 +32,7 @@ def apply_assessments(files, group):
             if key not in assessments:
                 continue
             value = assessments[key]
-            if (value["risk_level"] not in LEVELS or value["confidence"] not in LEVELS
+            if (value["risk_level"] not in LEVELS or value["confidence"] not in LEVELS - {"未识别到风险"}
                     or value["scope"] not in SCOPES
                     or not isinstance(value["reason"], str) or not 8 <= len(value["reason"]) <= 180
                     or value["scope"] == "涉华事项" and not CHINA.search(

@@ -2819,6 +2819,13 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         from archive_risk_assessment import apply_assessments
         apply_assessments(files, assessments)
 
+    from archive_tag_rules import apply_tag_rules
+    apply_tag_rules(files)
+
+    if images := supplement.get("archive_public_images"):
+        from archive_images import add_images
+        add_images(files, images, approved_scope)
+
     output.mkdir(parents=True, exist_ok=True, mode=0o700)
     if output.stat().st_mode & 0o077:
         raise ValueError("Archive output directory must be private (chmod 700)")
