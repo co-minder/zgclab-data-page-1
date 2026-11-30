@@ -1,8 +1,14 @@
-"""Intake first-party History transfer articulation agreements into cooperation T14."""
+"""Project signed university transfer articulation agreements into cooperation T14."""
 import re
 from urllib.parse import urlsplit
 
 from archive_public_source_additions import evidence_url
+
+
+def party_key(name):
+    text = " ".join(re.findall(r"[a-z0-9]+", name.casefold()))
+    return " " + re.sub(r"\basu\b", "arkansas state university",
+                         re.sub(r"\bu of a\b", "university of arkansas", text)) + " "
 
 
 def transfer_agreements(group, approved, existing, public_url):
@@ -10,7 +16,14 @@ def transfer_agreements(group, approved, existing, public_url):
         return
     catalog = group["catalog_url"]
     prefix = "https://www.astate.edu/admissions-and-aid/undergraduate-admissions/transfer-partnerships-with-other-institutions/"
-    if (group["schema"] != "official_history_transfer_agreements/v1" or catalog != prefix + "index.html"
+    majors = {"Accounting": "会计学理学学士转学衔接", "Sociology": "社会学文学学士转学衔接"}
+    schema = group["schema"]
+    subject_label = majors.get(group.get("major"))
+    if schema == "official_history_transfer_agreements/v1":
+        subject_label = "历史学学士转学衔接"
+    elif schema != "official_degree_transfer_agreements/v1":
+        raise ValueError("Unexpected transfer agreement source schema")
+    if (not subject_label or catalog != prefix + "index.html"
             or not re.fullmatch(r"[a-f0-9]{64}", group["catalog_sha256"])):
         raise ValueError("Transfer agreements need the official catalog receipt")
     required = {"party_a", "party_b", "project_name", "cooperation_status", "source_url"}
@@ -22,7 +35,13 @@ def transfer_agreements(group, approved, existing, public_url):
             continue
         url = public_url(values["source_url"])
         key = kid, values["party_b"].casefold(), values["project_name"]
-        if (type(kid) is not int or kid != 1002550 or row["tab"] != "T14"
+        if schema == "official_degree_transfer_agreements/v1":
+            partner = row["catalog_partner"]
+            names = sorted((party_key(partner["source_literal"]), party_key(values["party_b"])), key=len)
+            if (evidence_url(partner) != catalog or partner["source_sha256"] != group["catalog_sha256"]
+                    or not names[0].strip() or names[0] not in names[1]):
+                raise ValueError("PDF institution differs from the catalogue partner")
+        if (type(kid) is not int or kid != 1002550 or row["tab"] != "T14" or values["project_name"] != subject_label
                 or not required <= values.keys() <= required | {"time_period"}
                 or refs.keys() != values.keys() or key in seen or url in existing_urls or not url
                 or not url.startswith(prefix + "agreements-with-other-schools/")
