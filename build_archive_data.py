@@ -1890,7 +1890,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         supplement.get("host_schedules"), supplement.get("unit_directories"), supplement.get("professional_bios")
     )
     from archive_public_source_additions import (
-        append_public, apply_named_projects, cordis_partnerships, education_awards, education_partnerships, education_transaction,
+        append_public, apply_named_projects, cordis_partnerships, disclosed_institution_funding, education_awards, education_partnerships, education_transaction,
         filed_institutional_holdings, fill_endowment_disclosures, fill_event_agendas, fill_fund_factsheets, fill_gleif_relationships, fill_official_identity_profiles, fill_prime_assistance_names, fill_proxy_share_fields, fill_retained_recruitment, fill_roster_affiliations,
         historical_trademark_profiles, issuer_subsidiaries, managed_funds, merge_education_replay,
         education_procurement_awards, prime_award_transactions, recruitment_programs
@@ -1906,6 +1906,9 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         supplement["ies_awards"] = ies
     awards = list(education_awards(ies, approved_scope, published["T11"]))
     append_public(published, cells, "T11", awards)
+    append_public(published, cells, "T11", disclosed_institution_funding(
+        supplement.get("official_funding_by_institution"), approved_scope, published["T11"], public_url
+    ))
     append_public(published, cells, "T14", education_partnerships(ies, awards, published["T14"]))
     append_public(published, cells, "T14", cordis_partnerships(
         supplement.get("cordis_partnerships"), approved_scope, published["T14"],
@@ -1977,6 +1980,8 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("education_organizer_events", "教育研究中心官方活动档案", "T15", "rows"),
         ("academic_forum_series", "校方区域发展论坛系列档案", "T15", "rows"),
         ("community_education_events", "主办方公开教育与社区活动目录", "T15", "rows"),
+        ("issuer_earnings_calendar", "发行人官网财报电话会日历", "T15", "rows"),
+        ("official_funding_by_institution", "捐助方年报项目资助与财政部成交记录", "T11", "rows"),
         ("public_legal_registrations", "官方法人登记与公司细则原件", "T16", "rows"),
         ("official_event_topics", "校方日历和主办方活动页主题", "T15", "rows"),
         ("civic_research", "机构官方教育成果目录与作品页", "T19", "rows"),
@@ -2121,7 +2126,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ids = {int(row["kt_id"]) for row in unit_rows}
         if not ids <= approved_scope:
             raise ValueError("Academic unit directory exceeds the archive scope")
-        source_extensions.append({"label": "大学官方院系与服务单位目录", "tab": "T06",
+        source_extensions.append({"label": "机构官方业务、院系与服务单位目录", "tab": "T06",
                                   "records": len(unit_rows), "institutions": len(ids)})
     if source_extensions:
         summary["source_extensions"] = source_extensions
@@ -2171,7 +2176,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         rows = baseline_rows(baseline / filename, tab)
         shared = [row for row in rows if row["kt_id"] not in approved_scope]
         if tab == "T15":
-            from archive_host_calendar import community_education_events, education_scheduled_events, fill_community_event_details, fill_official_event_topics, official_academic_forum_series, official_education_event_pages
+            from archive_host_calendar import community_education_events, education_scheduled_events, fill_community_event_details, fill_official_event_topics, issuer_earnings_events, official_academic_forum_series, official_education_event_pages
             if agenda:
                 basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
                 fill_event_agendas(published[tab], agenda, digest(basis.encode()))
@@ -2190,6 +2195,9 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             ))
             fill_community_event_details(published[tab], supplement.get("community_event_details"),
                                          supplement.get("community_education_events"), approved_scope)
+            append_public(published, cells, tab, issuer_earnings_events(
+                supplement.get("issuer_earnings_calendar"), approved_scope, published[tab], public_url
+            ))
         if tab == "T13":
             from archive_source_catalogs import reported_endowment_totals
             if fund_factsheet_fields:

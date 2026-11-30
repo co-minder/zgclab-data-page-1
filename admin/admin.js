@@ -984,6 +984,8 @@
   };
 
   var T11_SUBGRANT_FIELDS = {
+    funding_amount_basis: f("funding_amount_basis", "金额口径", "text", {width: 180}),
+    funding_signed_date: f("funding_signed_date", "协议签署日", "date", {width: 130}),
     ies_award_id: f("ies_award_id", "IES 项目编号", "text", { width: 145 }),
     ies_project_title: f("ies_project_title", "IES 资助项目名称", "text", { width: 240 }),
     ies_project_period: f("ies_project_period", "IES 项目资助期", "text", { width: 215 }),

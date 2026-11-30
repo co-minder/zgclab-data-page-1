@@ -266,3 +266,35 @@ def fill_community_event_details(rows, details, source_group, approved):
             row["location"] = item["location"]
             links["location"] = key[1]
         row.setdefault("field_source_urls", {}).update(links)
+
+
+def issuer_earnings_events(group, approved, existing, public_url):
+    if not group:
+        return
+    from urllib.parse import urljoin
+    from archive_public_source_additions import evidence_url
+    if group["schema"] != "official_issuer_earnings_calendar/v1" or not re.fullmatch(r"[a-f0-9]{64}", group["capture_sha256"]):
+        raise ValueError("Issuer calendar requires its exact public capture")
+    seen = {(row["kt_id"], row.get("source_url")) for row in existing}
+    required = {"conference_name", "conference_name_en", "conference_type", "start_date", "source_url"}
+    for item in group["rows"]:
+        kid = int(item["kt_id"])
+        if kid not in approved:
+            continue
+        values, refs, route = (item[k] for k in ("values", "field_evidence", "route_evidence"))
+        url = public_url(values["source_url"])
+        day = values["start_date"]
+        index = evidence_url(route["series_edge"])
+        root = urlsplit(index)
+        if (item["tab"] != "T15" or not url or values.keys() != required or refs.keys() != required
+                or root.hostname != urlsplit(url).hostname or root.path != "/news-events/ir-calendar/past"
+                or urljoin(index, route["series_edge"]["source_literal"]) != url
+                or evidence_url(route["series_date"]) != index or evidence_url(refs["source_url"]) != index
+                or any(evidence_url(refs[key]) != url for key in required - {"source_url"})
+                or date.fromisoformat(day).isoformat() != day
+                or item["source_fields"]["schedule_status"] != "official_past_calendar_listing"):
+            raise ValueError("Investor event does not match the original issuer calendar and detail page")
+        if (kid, url) not in seen:
+            seen.add((kid, url))
+            yield {"kt_id": kid, **values, "schedule_basis": "发行人官网历史活动日历",
+                   "field_source_urls": {k: url for k in sorted(required | {"schedule_basis"})}}

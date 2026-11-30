@@ -1008,3 +1008,31 @@ def education_procurement_awards(group, approved):
         record["field_source_urls"] = dict.fromkeys(("transaction_kind","counterparty","recipient","funding_agency",
                                                      "funding_transaction_id","amount","funding_signed_date","period"), source)
         yield record
+
+
+def disclosed_institution_funding(group, approved, existing, public_url):
+    if not group:
+        return
+    if group["schema"] != "official_institution_funding/v1":
+        raise ValueError("Funding must use the official grant or transaction record")
+    required = {"funder_name", "funder_amount", "funding_time", "assistance_purpose"}
+    seen = {(row["kt_id"], *(row.get(name) for name in sorted(required))) for row in existing}
+    for item in group["rows"]:
+        kid = item["ktid"]
+        if kid not in approved:
+            continue
+        values, refs = (item[k] for k in ("values", "field_evidence"))
+        sources = [public_url(url) for url in values["source_urls"]]
+        links = {field: evidence_url(ref) for field, ref in refs.items()}
+        declared = values["field_source_urls"]
+        url = public_url(item["source_url"])
+        key = (kid, *(values[name] for name in sorted(required)))
+        if (item["tab"] != "T11" or kid != values["kt_id"] or not url or url != values["source_url"]
+                or url not in sources or None in sources or not required <= declared.keys()
+                or any(link not in sources or declared.get(field) != link
+                       for field, link in links.items() if field != "entity")
+                or declared.keys() != links.keys() - {"entity"}
+                or not values["funding_amount_basis"] or key in seen):
+            raise ValueError("Funding details need distinct and locatable source fields")
+        seen.add(key)
+        yield {**values, "field_source_urls": {**declared, "funding_amount_basis": links["funder_amount"]}}
