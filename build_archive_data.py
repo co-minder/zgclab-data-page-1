@@ -2815,6 +2815,10 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         from archive_bilingual import enrich
         enrich(files, bilingual)
 
+    if assessments := supplement.get("archive_risk_assessment"):
+        from archive_risk_assessment import apply_assessments
+        apply_assessments(files, assessments)
+
     output.mkdir(parents=True, exist_ok=True, mode=0o700)
     if output.stat().st_mode & 0o077:
         raise ValueError("Archive output directory must be private (chmod 700)")

@@ -1315,6 +1315,16 @@
       }[row.founding_date_basis];
       if (foundingLabel) content += '<br><small class="zga-muted">' + esc(foundingLabel) + '</small>';
     }
+    var assessment = row.model_risk_assessment;
+    if (assessment && (key === "risk_level" || key === "confidence")) {
+      if ((assessment.insufficient || []).includes(key)) content = cellHtml("证据不足", field);
+      if ((assessment.fields || []).includes(key) || (assessment.insufficient || []).includes(key)) {
+        content += '<br><small class="zga-muted">DeepSeek 辅助判断</small>';
+      }
+      if (key === "risk_level") {
+        content += '<div class="zga-cell">' + esc(assessment.scope) + ' · ' + esc(assessment.reason) + '</div>';
+      }
+    }
     if (def.code === "T07" && key === "person_name" && value &&
         row.archive_name_zh_basis === "phonetic_transliteration") {
       content += '<br><small class="zga-muted">音译</small>';
@@ -2647,6 +2657,18 @@
       }
       var previous = rows[idx];
       rows[idx] = Object.assign({}, previous, values, common);
+      if (previous.model_risk_assessment) {
+        var evidenceChanged = ["risk_point", "risk_desc", "source_url"].some(function (field) {
+          return (previous[field] || "") !== (rows[idx][field] || "");
+        });
+        if (evidenceChanged) {
+          previous.model_risk_assessment.fields.forEach(function (field) {
+            if (previous[field] === rows[idx][field]) delete rows[idx][field];
+          });
+        }
+        if (evidenceChanged || previous.risk_level !== rows[idx].risk_level ||
+            previous.confidence !== rows[idx].confidence) delete rows[idx].model_risk_assessment;
+      }
       if (previous.archive_zh) {
         var translations = Object.assign({}, previous.archive_zh);
         Object.keys(values).forEach(function (field) {
