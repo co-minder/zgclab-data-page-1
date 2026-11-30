@@ -1409,4 +1409,5 @@ def civil_dispositions(packets, tab, approved, existing, public_url, display_val
                 raise ValueError("Civil disposition evidence is missing or would duplicate an existing record")
             seen.add((kid, values["risk_point"]))
             seen_sources.add((kid, source))
-            yield {**values, "kt_id": kid, "field_source_urls": links}
+            primary_links = {field: urls[0] for field, urls in links.items()}
+            yield {**values, "kt_id": kid, "field_source_urls": primary_links}
