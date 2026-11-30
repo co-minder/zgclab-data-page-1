@@ -2405,6 +2405,14 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             append_public(published, cells, tab, fbi_administered_statutory_entity(
                 statutory_assignment, approved_scope, published[tab]
             ))
+        if tab == "T12" and (filed_accounts := supplement.get("uk_filed_subsidiary_accounts")):
+            from archive_uk_filed_subsidiaries import apply_filed_subsidiaries
+            new_entities = apply_filed_subsidiaries(filed_accounts, approved_scope, published[tab])
+            append_public(published, cells, tab, new_entities)
+            source_extensions.append({"label": "英国公司登记年度财务报表所列持股及表决权", "tab": tab,
+                                      "records": len(filed_accounts["rows"]),
+                                      "institutions": len({row["kt_id"] for row in filed_accounts["rows"]})})
+            summary["source_extensions"] = source_extensions
         if tab == "T08" and retained_recruitment:
             basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
             fill_retained_recruitment(published[tab], retained_recruitment, digest(basis.encode()))
@@ -2481,6 +2489,13 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             append_public(published, cells, tab, published_institutional_announcements(
                 announcements, approved_scope, published[tab], public_url, display_value
             ))
+        if tab == "T08" and (greenhouse := supplement.get("greenhouse_civilian_fields")):
+            from archive_greenhouse_civilian_fields import fill_greenhouse_civilian_fields
+            filled = fill_greenhouse_civilian_fields(greenhouse, approved_scope, published[tab])
+            source_extensions.append({"label": "雇主 Greenhouse 招聘原件部门和职责", "tab": tab,
+                                      "records": filled,
+                                      "institutions": len({row["ktid"] for row in greenhouse["rows"]})})
+            summary["source_extensions"] = source_extensions
         shown = Counter(row["kt_id"] for row in published[tab])
         for kid in sorted(approved_scope):
             cell = cells[f"{kid}/{tab}"]

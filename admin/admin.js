@@ -985,7 +985,17 @@
 
   var T12_EXHIBIT_FIELDS = {
     incorporation_jurisdiction: f("incorporation_jurisdiction", "法定注册辖区", "text", { width: 180 }),
-    subsidiary_disclosure_as_of: f("subsidiary_disclosure_as_of", "子公司附表基准日", "date", { width: 140 })
+    subsidiary_disclosure_as_of: f("subsidiary_disclosure_as_of", "子公司附表基准日", "date", { width: 140 }),
+    filing_relationship_coverage: f("filing_relationship_coverage", "档案收录情况", "text", {width: 170}),
+    filing_period_end: f("filing_period_end", "财报期末", "date", {width: 130}),
+    filing_ultimate_parent: f("filing_ultimate_parent", "最终母公司", "text", {width: 200}),
+    filing_holder: f("filing_holder", "持股申报方", "text", {width: 210}),
+    filing_stake_percent: f("filing_stake_percent", "申报方所列持股比例", "text", {width: 145}),
+    filing_stake_basis: f("filing_stake_basis", "持股比例口径", "text", {width: 205}),
+    scope_in_filing: f("scope_in_filing", "持有方式", "text", {width: 150}),
+    filing_holding_route: f("filing_holding_route", "披露的持股路径", "text", {width: 210}),
+    filing_operating_status: f("filing_operating_status", "财报所列经营状态", "text", {width: 160}),
+    filing_registered_office_country: f("filing_registered_office_country", "财报所列注册办事处国家", "text", {width: 160})
   };
 
   var T13_DISCLOSURE_FIELDS = {
