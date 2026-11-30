@@ -2156,6 +2156,13 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             raise ValueError("Academic unit directory exceeds the archive scope")
         source_extensions.append({"label": "机构官方业务、院系与服务单位目录", "tab": "T06",
                                   "records": len(unit_rows), "institutions": len(ids)})
+    if college_directory := supplement.get("college_departments"):
+        from archive_academic_units import apply_college_directory
+        added = apply_college_directory(college_directory, approved_scope, published["T06"], public_url)
+        append_public(published, cells, "T06", added)
+        if added:
+            source_extensions.append({"label": "大学学院官网的院系与上级单位", "tab": "T06",
+                                      "records": len(added), "institutions": len({r["kt_id"] for r in added})})
     if source_extensions:
         summary["source_extensions"] = source_extensions
     from archive_academic_units import academic_units
