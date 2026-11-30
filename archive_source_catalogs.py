@@ -208,6 +208,17 @@ def reported_endowment_totals(group, approved, existing):
             values.append(f"{label}　{amount:,} USD")
         seen.add((kid,close))
         fields = {"endowment_balance_history": "\n".join(values), "endowment_accounting_scope": "IRS 申报机构捐赠基金汇总"}
+        if name := item.get("separate_named_fund"):
+            (named,) = old
+            if (named["fund_name"] != name
+                    or named.get("endowment_year_end_balance_usd") != history[0]["closing_balance_usd"]
+                    or named.get("field_source_urls", {}).get("endowment_year_end_balance_usd") != url):
+                raise ValueError("IRS aggregate cannot be separated from an unmatched named fund")
+            named.pop("endowment_year_end_balance_usd")
+            named.pop("endowment_reporting_period_end")
+            named["field_source_urls"].pop("endowment_year_end_balance_usd")
+            named["field_source_urls"].pop("endowment_reporting_period_end",None)
+            old = []
         if old:
             row, = old
             row.update(fields)
@@ -249,3 +260,32 @@ def legal_registration_events(group, public_url):
             links["registry_document_number"] = links.pop("document_number")
         values["field_source_urls"] = dict(sorted(links.items()))
         yield kid, source, (row["observation_key"],), values
+
+
+def fill_audited_endowment_notes(rows, group, approved):
+    if not group:
+        return
+    if group["schema"] != "audited_endowment_notes/v1":
+        raise ValueError("Unsupported audited endowment notes")
+    core = {"endowment_accounting_scope", "endowment_balance_history", "endowment_reporting_period_end",
+            "endowment_year_end_balance_usd"}
+    for item in group["rows"]:
+        kid, url, values, refs = (item[k] for k in ("ktid", "target_source_url", "patch", "field_evidence"))
+        if kid not in approved:
+            continue
+        (row,) = (r for r in rows if r["kt_id"]==kid and r["source_url"]==url and
+                  r["fund_name"]==item["target_fund_name"])
+        day, total = values["endowment_reporting_period_end"], values["endowment_year_end_balance_usd"]
+        if (item["tab"] != "T13" or not core <= values.keys() <= core | {"investment_preference"}
+                or any(row.get(k) for k in values) or type(total) is not int or total <= 0
+                or date.fromisoformat(day).isoformat() != day
+                or values["endowment_balance_history"].splitlines()[0] != f"{day}　{total:,} USD"):
+            raise ValueError("Audited endowment disclosure would overwrite an existing value or change its scope")
+        links = {}
+        for key in values:
+            sources = refs[key] if isinstance(refs[key],list) else [refs[key]]
+            if not sources or any(evidence_url(source) != url for source in sources):
+                raise ValueError("Endowment fields must refer to the scope of the original audited note")
+            links[key] = url
+        row.update(values)
+        row.setdefault("field_source_urls", {}).update(links)

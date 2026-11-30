@@ -963,7 +963,7 @@
 
   var T13_DISCLOSURE_FIELDS = {
     endowment_accounting_scope: f("endowment_accounting_scope", "余额统计口径", "text", {width: 200}),
-    endowment_balance_history: f("endowment_balance_history", "捐赠基金历年余额（申报机构汇总）", "textarea", {width: 255, rows: 5}),
+    endowment_balance_history: f("endowment_balance_history", "捐赠基金历年余额", "textarea", {width: 255, rows: 5}),
     fund_specific_decision: f("fund_specific_decision", "已披露的具体审批", "text", { width: 245 }),
     fund_inception_date: f("fund_inception_date", "基金成立日", "date", {width: 140}),
     endowment_year_end_balance_usd: f("endowment_year_end_balance_usd", "基金期末余额（USD）", "text", {width: 175}),

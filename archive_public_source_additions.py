@@ -1036,3 +1036,73 @@ def disclosed_institution_funding(group, approved, existing, public_url):
             raise ValueError("Funding details need distinct and locatable source fields")
         seen.add(key)
         yield {**values, "field_source_urls": {**declared, "funding_amount_basis": links["funder_amount"]}}
+
+
+def institution_public_communications(group, approved, existing, baseline_sha, public_url):
+    """Fill first-party descriptions and add linked public publishing portals."""
+    if not group:
+        return
+    if (group["schema"] != "zgclab.archive-t09-public-communications.v1"
+            or group["baseline_sha256"] != baseline_sha
+            or not re.fullmatch(r"[a-f0-9]{64}", group["capture_sha256"])):
+        raise ValueError("Communications overlay does not match its captured archive")
+
+    def name(kid, value):
+        return kid, value.rstrip("/")
+
+    old = {name(row["kt_id"], row["network_assets"]): row for row in existing}
+    for item in group["existing_only_patches"]:
+        kid, values, refs = (item[field] for field in ("kt_id","values","field_evidence"))
+        if kid not in approved:
+            continue
+        row = old[name(kid,item["network_assets"])]
+        sources = {evidence_url(ref) for ref in refs["asset_desc"]}
+        if (item["tab"] != "T09" or values.keys() != {"asset_desc"} or row.get("asset_desc")
+                or not values["asset_desc"] or len(sources) != 1 or not all(public_url(url) for url in sources)):
+            raise ValueError("Asset description requires an original supporting institutional page")
+        row.update(values)
+        row.setdefault("field_source_urls", {})["asset_desc"] = sources.pop()
+    added = set()
+    required = {"asset_type", "asset_desc", "network_assets", "source_url", "observed_date"}
+    from urllib.parse import urljoin
+    for item in group["additions"]:
+        kid, values, refs = (item[field] for field in ("kt_id","values","field_evidence"))
+        if kid not in approved:
+            continue
+        url = public_url(values["source_url"])
+        index = evidence_url(refs["network_assets"])
+        key = name(kid,values["network_assets"])
+        if (item["tab"] != "T09" or values.keys() != required or not url or item["network_assets"] != values["network_assets"]
+                or url != values["network_assets"] or not public_url(index) or key in old or key in added
+                or urljoin(index, refs["network_assets"]["source_literal"]).rstrip("/") != url.rstrip("/")
+                or evidence_url(refs["source_url"]) != url or evidence_url(refs["asset_type"]) != index
+                or {evidence_url(ref) for ref in refs["asset_desc"]} != {index,url}
+                or date.fromisoformat(values["observed_date"]).isoformat() != values["observed_date"]):
+            raise ValueError("Publishing portal requires a unique first-party link and the canonical portal")
+        added.add(key)
+        yield {"kt_id":kid, **values, "field_source_urls":{"asset_desc":url, "asset_type":index}}
+
+
+def announced_education_partnerships(group, approved, existing, public_url):
+    if not group:
+        return
+    if (group["schema"] != "official_education_partnership_projection/v1"
+            or not re.fullmatch(r"[a-f0-9]{64}", group["capture_sha256"])):
+        raise ValueError("Partnerships require an official announcement capture")
+    required = {"party_a","party_b","cooperation_status","project_name","project_announced_day","source_url"}
+    seen = {(r["kt_id"],r.get("party_b"),r.get("source_url")) for r in existing}
+    for item in group["rows"]:
+        kid, values, refs = int(item["kt_id"]), item["values"], item["field_evidence"]
+        if kid not in approved:
+            continue
+        url = public_url(values["source_url"])
+        day = values["project_announced_day"]
+        key = kid, values["party_b"], url
+        if (item["tab"] != "T14" or values.keys() != required or refs.keys() != required or not url or key in seen
+                or date.fromisoformat(day).isoformat() != day
+                or refs["project_announced_day"]["date_basis"] != "official announcement display date"
+                or evidence_url(item["route_evidence"]["announcement_title"]) != url
+                or any(evidence_url(ref) != url for ref in refs.values())):
+            raise ValueError("Partnership must bind both organizations to its distinct published announcement")
+        seen.add(key)
+        yield {"kt_id":kid, **values, "field_source_urls":dict.fromkeys(required,url)}

@@ -1890,7 +1890,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         supplement.get("host_schedules"), supplement.get("unit_directories"), supplement.get("professional_bios")
     )
     from archive_public_source_additions import (
-        append_public, apply_named_projects, cordis_partnerships, disclosed_institution_funding, education_awards, education_partnerships, education_transaction,
+        announced_education_partnerships, append_public, apply_named_projects, cordis_partnerships, disclosed_institution_funding, education_awards, education_partnerships, education_transaction,
         filed_institutional_holdings, fill_endowment_disclosures, fill_event_agendas, fill_fund_factsheets, fill_gleif_relationships, fill_official_identity_profiles, fill_prime_assistance_names, fill_proxy_share_fields, fill_retained_recruitment, fill_roster_affiliations,
         historical_trademark_profiles, issuer_subsidiaries, managed_funds, merge_education_replay,
         education_procurement_awards, prime_award_transactions, recruitment_programs
@@ -1922,6 +1922,9 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         append_public(published, cells, "T14", apply_named_projects(
             named_projects, approved_scope, published["T14"], digest(basis.encode()),
         ))
+    append_public(published, cells, "T14", announced_education_partnerships(
+        supplement.get("education_partnership_announcements"), approved_scope, published["T14"], public_url
+    ))
     append_public(published, cells, "T13", managed_funds(supplement.get("managed_funds", {}), approved_scope, published["T13"]))
     append_public(published, cells, "T12", issuer_subsidiaries(
         supplement.get("issuer_subsidiaries", {}), approved_scope, published["T12"]
@@ -1981,6 +1984,9 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("academic_forum_series", "校方区域发展论坛系列档案", "T15", "rows"),
         ("community_education_events", "主办方公开教育与社区活动目录", "T15", "rows"),
         ("issuer_earnings_calendar", "发行人官网财报电话会日历", "T15", "rows"),
+        ("education_partnership_announcements", "官方学术与培训合作公告", "T14", "rows"),
+        ("audited_endowment_notes", "经审计的捐赠基金附注", "T13", "rows"),
+        ("public_communications", "机构官网发布入口", "T09", "additions"),
         ("official_funding_by_institution", "捐助方年报项目资助与财政部成交记录", "T11", "rows"),
         ("public_legal_registrations", "官方法人登记与公司细则原件", "T16", "rows"),
         ("official_event_topics", "校方日历和主办方活动页主题", "T15", "rows"),
@@ -2198,8 +2204,14 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             append_public(published, cells, tab, issuer_earnings_events(
                 supplement.get("issuer_earnings_calendar"), approved_scope, published[tab], public_url
             ))
+        if tab == "T09" and (communications := supplement.get("public_communications")):
+            from archive_public_source_additions import institution_public_communications
+            basis = digest(f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n".encode())
+            append_public(published,cells,tab,institution_public_communications(
+                communications, approved_scope, published[tab], basis, public_url
+            ))
         if tab == "T13":
-            from archive_source_catalogs import reported_endowment_totals
+            from archive_source_catalogs import fill_audited_endowment_notes, reported_endowment_totals
             if fund_factsheet_fields:
                 basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
                 fill_fund_factsheets(published[tab], fund_factsheet_fields, digest(basis.encode()))
@@ -2208,6 +2220,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             append_public(published, cells, tab, reported_endowment_totals(
                 supplement.get("irs_endowment_totals"), approved_scope, published[tab]
             ))
+            fill_audited_endowment_notes(published[tab], supplement.get("audited_endowment_notes"), approved_scope)
         shown = Counter(row["kt_id"] for row in published[tab])
         for kid in sorted(approved_scope):
             cell = cells[f"{kid}/{tab}"]
