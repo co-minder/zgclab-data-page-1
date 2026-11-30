@@ -2363,14 +2363,24 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
     funding_details = federal_subgrant_rows(subgrants or {}, approved_scope, transactions=True)
     funding_details.extend(education_transaction(award) for award in awards)
     funding_details.extend(prime_awards)
-    from archive_public_source_additions import documented_award_details
+    from archive_public_source_additions import documented_award_details, uk_procurement_contracts
     funding_details.extend(documented_award_details(
         supplement.get("documented_award_details"), approved_scope, funding_details
     ))
     funding_details.extend(education_procurement_awards(supplement.get("education_procurement_contracts"), approved_scope))
+    uk_contracts = list(uk_procurement_contracts(supplement.get("uk_procurement_contracts"), approved_scope, funding_details))
+    funding_details.extend(uk_contracts)
     extra = extension_tables(root, json.loads((root / "delivery.json").read_bytes())["files"],
                              approved_scope, authenticated_file, public_url, supplement,
                              funding_details=funding_details)
+    if uk_contracts:
+        keys = {(row["kt_id"], row["funding_transaction_id"]) for row in uk_contracts}
+        accepted = [row for row in extra["T18"] if (row["kt_id"], row.get("funding_transaction_id")) in keys]
+        if len(accepted) != len(keys):
+            raise ValueError("Accepted UK contracts must enter the delivery exactly once")
+        source_extensions.append({"label": "英国政府采购合同公告和付款登记", "tab": "T18", "records": len(accepted),
+                                  "institutions": len({row["kt_id"] for row in accepted})})
+        summary["source_extensions"] = source_extensions
     for tab, name in EXTRA_FILES.items():
         rows = extra[tab]
         shown = Counter(row["kt_id"] for row in rows)

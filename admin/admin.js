@@ -924,7 +924,21 @@
     funding_total_outlay: f("funding_total_outlay", "累计支出（USD）", "text", {width: 155}),
     funding_assistance_listing: f("funding_assistance_listing", "联邦资助目录名称", "text", {width: 210}),
     funding_assistance_code: f("funding_assistance_code", "联邦资助目录编号", "text", {width: 150}),
-    funding_reports_for_same_award: f("funding_reports_for_same_award", "同一转拨申报数", "text", {width: 160})
+    funding_reports_for_same_award: f("funding_reports_for_same_award", "同一转拨申报数", "text", {width: 160}),
+    uk_supplier: f("uk_supplier", "签约供应商", "text", {width: 190}),
+    uk_contract_signed_date: f("uk_contract_signed_date", "合同签署日", "date", {width: 135}),
+    uk_signed_amount_gross: f("uk_signed_amount_gross", "签约金额（GBP，含 VAT）", "text", {width: 185}),
+    uk_award_amount: f("uk_award_amount", "授予公告金额（GBP，不含 VAT）", "text", {width: 205}),
+    uk_award_amount_gross: f("uk_award_amount_gross", "授予公告金额（GBP，含 VAT）", "text", {width: 205}),
+    uk_award_date: f("uk_award_date", "授予日", "date", {width: 120}),
+    uk_award_published_date: f("uk_award_published_date", "授予公告发布日", "date", {width: 145}),
+    uk_award_source_url: f("uk_award_source_url", "授予公告原件", "url", {width: 175}),
+    uk_payment_amount: f("uk_payment_amount", "单笔实付金额（GBP，不含 VAT）", "text", {width: 205}),
+    uk_payment_date: f("uk_payment_date", "实际付款日", "date", {width: 135}),
+    uk_payment_published_date: f("uk_payment_published_date", "付款登记披露日", "date", {width: 145}),
+    uk_payment_source_url: f("uk_payment_source_url", "付款登记原件", "url", {width: 175}),
+    uk_buyer_reference: f("uk_buyer_reference", "采购方项目编号", "text", {width: 145}),
+    uk_contract_notice_id: f("uk_contract_notice_id", "签约公告编号", "text", {width: 145})
   };
 
   var T19_REPOSITORY_FIELDS = {

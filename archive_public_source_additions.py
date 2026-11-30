@@ -1411,3 +1411,159 @@ def civil_dispositions(packets, tab, approved, existing, public_url, display_val
             seen_sources.add((kid, source))
             primary_links = {field: urls[0] for field, urls in links.items()}
             yield {**values, "kt_id": kid, "field_source_urls": primary_links}
+
+
+UK_FTS_PACKAGE = "https://www.find-tender.service.gov.uk/api/1.0/"
+UK_PAYMENT_DETAILS = "https://payments-transparency-register.supplier-information.find-tender.service.gov.uk/Home/Details/"
+UK_PROCUREMENT_CORE = {
+    "transaction_kind", "program", "counterparty", "recipient", "amount", "currency", "period",
+    "funding_transaction_id", "funding_amount_basis", "funding_signed_date", "announcement_date",
+    "uk_buyer_reference", "uk_contract_notice_id", "source_url",
+}
+UK_PROCUREMENT_AWARD = {
+    "uk_award_amount", "uk_award_date", "uk_award_published_date", "uk_award_source_url",
+}
+UK_PROCUREMENT_PAYMENT = {
+    "uk_payment_amount", "uk_payment_date", "uk_payment_published_date", "uk_payment_source_url",
+}
+
+
+def uk_procurement_contracts(group, approved, existing):
+    """Project each Office notice chain as one contract and keep its payment and award fields separate."""
+    if not group:
+        return
+    if group["schema"] != "zgclab.uk-procurement-notices.v1":
+        raise ValueError("Unknown UK procurement disclosure schema")
+    seen = {(row["kt_id"], row.get("funding_transaction_id")) for row in existing}
+    for record in group["rows"]:
+        kid, values, evidence = record["kt_id"], record["values"], record["field_evidence"]
+        signed = UK_PROCUREMENT_CORE | ({"uk_signed_amount_gross"} & values.keys())
+        award = UK_PROCUREMENT_AWARD | ({"uk_award_amount_gross"} & values.keys()) if (
+            (UK_PROCUREMENT_AWARD | {"uk_award_amount_gross"}) & values.keys()
+        ) else set()
+        payment = UK_PROCUREMENT_PAYMENT if UK_PROCUREMENT_PAYMENT & values.keys() else set()
+        if (record["tab"] != "T18" or type(kid) is not int or kid not in approved
+                or values.keys() != signed | award | payment or values["currency"] != "GBP"
+                or values["transaction_kind"] != "英国采购签订合同"
+                or values["funding_amount_basis"] != "英国签订合同披露金额（不含 VAT）"
+                or not re.fullmatch(r"\d{6}-\d{4}", values["uk_contract_notice_id"])):
+            raise ValueError("UK contract disclosure has unexpected fields or an unapproved supplier")
+        for field in ("program", "counterparty", "recipient", "uk_buyer_reference"):
+            if not isinstance(values[field], str) or not values[field].strip():
+                raise ValueError("UK disclosure requires an exact project, legal parties and buyer reference")
+        identity = record["supplier_binding"]
+        if " ".join(identity["legal_name"].casefold().split()) != " ".join(values["recipient"].casefold().split()):
+            raise ValueError("UK contract recipient must use the verified legal supplier")
+        if identifier := identity.get("identifier"):
+            if (identifier["scheme"] != "GB-COH" or not re.fullmatch(r"[A-Z0-9]{8}", identifier["id"])
+                    or not re.fullmatch(r"https://find-and-update\.company-information\.service\.gov\.uk/company/"
+                                        + re.escape(identifier["id"]) + r"/filing-history/[A-Za-z0-9]+/document",
+                                        identity["parent_evidence"]["source_url"])
+                    or not re.fullmatch(r"[a-f0-9]{64}", identity["parent_evidence"]["sha256"])
+                    or not identity["parent_evidence"]["pointer"] or not identity["parent_evidence"]["parent"]):
+                raise ValueError("UK subsidiary requires an exact legal registration and proof of group identity")
+        elif (" d/b/a " not in values["recipient"].casefold()
+              or not re.fullmatch(r"GB-FTS-\d+", identity.get("local_party_id", ""))):
+            raise ValueError("UK release-local party ID requires the notice's explicit trading alias")
+
+        transaction = values["funding_transaction_id"]
+        if not re.fullmatch(r"ocds-h6vhtk-[0-9a-f]{6}/[A-Za-z0-9_-]+", transaction):
+            raise ValueError("UK contract must use its OCID and contract identifier")
+        ocid = transaction.split("/", 1)[0]
+        source = UK_FTS_PACKAGE + "ocdsReleasePackages/" + values["uk_contract_notice_id"]
+        capture = UK_FTS_PACKAGE + "ocdsRecordPackages/" + ocid
+        digest = record["capture_sha256"]
+        if (source != values["source_url"] or capture != record["capture_url"]
+                or not re.fullmatch(r"[a-f0-9]{64}", digest) or (kid, transaction) in seen):
+            raise ValueError("UK contract requires one exact Cabinet Office source per contract")
+        seen.add((kid, transaction))
+
+        monetary = {"amount", "uk_signed_amount_gross", "uk_award_amount", "uk_award_amount_gross", "uk_payment_amount"}
+        for field in values.keys() & monetary:
+            amount = values[field]
+            if (type(amount) not in {int, float} or not Decimal(str(amount)).is_finite()
+                    or amount <= 0 or Decimal(str(amount)).as_tuple().exponent < -2):
+                raise ValueError("UK procurement amount must preserve the disclosed GBP precision")
+        if (values.get("uk_signed_amount_gross", values["amount"]) < values["amount"]
+                or (award and values.get("uk_award_amount_gross", values["uk_award_amount"]) < values["uk_award_amount"])):
+            raise ValueError("UK gross amount cannot be lower than the disclosed net amount")
+        date_fields = {"funding_signed_date", "announcement_date", "uk_award_date", "uk_award_published_date",
+                       "uk_payment_date", "uk_payment_published_date"}
+        dates = {field: date.fromisoformat(values[field]) for field in values.keys() & date_fields}
+        start, end = map(date.fromisoformat, values["period"].split(" 至 "))
+        if (any(d.isoformat() != values[f] for f, d in dates.items())
+                or start > end or dates["funding_signed_date"] > min(dates["announcement_date"], end)
+                or (award and not dates["uk_award_date"] <= dates["uk_award_published_date"] <= dates["announcement_date"])
+                or (payment and not dates["funding_signed_date"] <= dates["uk_payment_date"] <= dates["uk_payment_published_date"])):
+            raise ValueError("UK disclosure dates must preserve award, signing and payment chronology")
+
+        signed_fields = {
+            "program": r"(?:contracts/\d+/title|tender/title)", "counterparty": "buyer/name",
+            "recipient": r"awards/\d+/suppliers/0/name", "amount": r"contracts/\d+/value/amount",
+            "currency": r"contracts/\d+/value/currency", "period": r"contracts/\d+/period",
+            "funding_signed_date": r"contracts/\d+/dateSigned", "announcement_date": "date",
+            "funding_transaction_id": r"contracts/\d+/id", "uk_buyer_reference": "tender/id",
+            "uk_contract_notice_id": "id",
+        }
+        if "uk_signed_amount_gross" in values:
+            signed_fields["uk_signed_amount_gross"] = r"contracts/\d+/value/amountGross"
+        award_fields = {}
+        if award:
+            award_source = values["uk_award_source_url"]
+            if not re.fullmatch(re.escape(UK_FTS_PACKAGE) + r"ocdsReleasePackages/\d{6}-\d{4}", award_source) or award_source == source:
+                raise ValueError("Award fields must link to their distinct official notice")
+            award_fields = {"uk_award_amount": r"awards/\d+/value/amount", "uk_award_date": r"awards/\d+/date",
+                            "uk_award_published_date": "date"}
+            if "uk_award_amount_gross" in values:
+                award_fields["uk_award_amount_gross"] = r"awards/\d+/value/amountGross"
+        payment_fields = {}
+        if payment:
+            payment_source = values["uk_payment_source_url"]
+            if not re.fullmatch(re.escape(UK_PAYMENT_DETAILS) + r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", payment_source):
+                raise ValueError("Payment must link to the official payment receipt")
+            payment_fields = {"uk_payment_amount": "Payment register/Payment value (excluding VAT)",
+                              "uk_payment_date": "Payment register/Date payment made",
+                              "uk_payment_published_date": "Payment register/Date payment was published"}
+
+        if evidence.keys() != signed_fields.keys() | award_fields.keys() | payment_fields.keys():
+            raise ValueError("UK disclosures require references for each source field")
+        links = {}
+        for fields, field_url in ((signed_fields, source), (award_fields, values.get("uk_award_source_url"))):
+            if not fields:
+                continue
+            positions = set()
+            contract_positions = set()
+            award_positions = set()
+            for field, path in fields.items():
+                ref = evidence[field]
+                pointer = re.fullmatch(r"(/records/0/releases/\d+)/(" + path + ")", ref["pointer"])
+                if (ref["source_url"] != field_url or ref["source_sha256"] != digest
+                        or ref.get("capture_url") != capture or not pointer):
+                    raise ValueError("UK OCDS source references must point to their own notice and field")
+                positions.add(pointer[1])
+                parts = pointer[2].split("/")
+                if parts[0] == "contracts":
+                    contract_positions.add(parts[1])
+                elif parts[0] == "awards":
+                    award_positions.add(parts[1])
+                links[field] = field_url
+            if len(positions) != 1 or len(contract_positions) > 1 or len(award_positions) > 1:
+                raise ValueError("UK disclosure fields cannot mix multiple release or contract positions")
+        receipt_hashes = set()
+        for field, pointer in payment_fields.items():
+            ref = evidence[field]
+            if (ref["source_url"] != payment_source or ref["pointer"] != pointer
+                    or not re.fullmatch(r"[a-f0-9]{64}", ref["source_sha256"])):
+                raise ValueError("UK payment fields must reference the labeled receipt values")
+            receipt_hashes.add(ref["source_sha256"])
+            links[field] = payment_source
+        if len(receipt_hashes) > 1:
+            raise ValueError("UK payment fields must describe just one receipt")
+
+        output = dict(values)
+        for field, label in (("funding_signed_date", "uk_contract_signed_date"), ("recipient", "uk_supplier")):
+            output[label] = output.pop(field)
+            links[label] = links.pop(field)
+        links["funding_amount_basis"] = source
+        yield {**output, "kt_id": kid, "field_source_urls": links,
+               "source_urls": list(dict.fromkeys(links.values()))}
