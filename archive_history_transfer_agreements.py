@@ -4,6 +4,26 @@ from urllib.parse import urlsplit
 
 from archive_public_source_additions import evidence_url
 
+PURPOSE = re.compile(
+    r"The purpose of this Agreement is to facilitate the transfer and degree completion of students earning the "
+    r"(?P<entry>Associate of (?:Applied )?(?:Arts|Science)(?:(?: in | - )[A-Za-z][A-Za-z &-]*?)?) "
+    r"at [A-Za-z0-9 &-]+? to the "
+    r"(?P<degree>Bachelor of (?:Arts|Science) in [A-Za-z][A-Za-z &-]*?)"
+    r"(?: at [A-Za-z0-9 &-]+)?[.]"
+)
+
+
+def transfer_degree_fields(literal, major):
+    """Extract original-language degrees only from an exact purpose clause."""
+    match = PURPOSE.fullmatch(" ".join(literal.split()))
+    if not match:
+        return {}
+    entry, degree = match.group("entry", "degree")
+    if degree.rsplit(" in ", 1)[-1] != major:
+        return {}
+    return {"transfer_entry_degree": entry, "transfer_target_degree": degree}
+
+
 
 def party_key(name):
     text = " ".join(re.findall(r"[a-z0-9]+", name.casefold()))
@@ -57,6 +77,8 @@ def transfer_agreements(group, approved, existing, public_url):
             raise ValueError("Transfer agreement must retain distinct institutions and its linked official PDF")
         seen.add(key)
         existing_urls.add(url)
-        yield {"kt_id": kid, **values, "field_source_urls": {
-            field: evidence_url(ref) for field, ref in refs.items() if field != "source_url"
-        }}
+        major = "History" if schema == "official_history_transfer_agreements/v1" else group["major"]
+        degrees = transfer_degree_fields(refs["project_name"]["source_literal"], major)
+        links = {field: evidence_url(ref) for field, ref in refs.items() if field != "source_url"}
+        links.update({field: url + "#page=1" for field in degrees})
+        yield {"kt_id": kid, **values, **degrees, "field_source_urls": links}

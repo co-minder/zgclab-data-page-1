@@ -2096,6 +2096,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("omb_historical_aggregates", "OMB 公共预算数据库历史实际汇总", "T17", "rows"),
         ("issuer_financing_announcements", "公司融资原始公告", "T17", "rows"),
         ("documented_award_details", "美国联邦直接授予官方详情", "T18", "rows"),
+        ("sec_award_agreements", "SEC 申报中的正式资助协议", "T18", "rows"),
         ("historical_proxy_ownership", "官方历史委托书机构持股表", "T10", "rows"),
         ("issuer_named_investors", "企业公告和投资方组合披露", "T10", "rows"),
         ("authority_agreements", "监管机关最终命令与行政和解", "T05", "rows"),

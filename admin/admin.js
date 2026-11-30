@@ -881,6 +881,8 @@
 
   var T14_ANNOUNCEMENT_FIELDS = {
     project_name: f("project_name", "项目名称", "text", { width: 200 }),
+    transfer_entry_degree: f("transfer_entry_degree", "转出院校学位", "text", { width: 190 }),
+    transfer_target_degree: f("transfer_target_degree", "接收院校学位", "text", { width: 190 }),
     partner_role: f("partner_role", "合作方角色", "textarea", { width: 235, rows: 4 }),
     project_status_asof_day: f("project_status_asof_day", "官方确认日期", "date", {width: 140}),
     project_award_period: f("project_award_period", "项目资助期", "text", { width: 212 }),
@@ -898,6 +900,7 @@
   };
 
   var T17_AUDIT_FIELDS = {
+    fiscal_currency_basis: f("fiscal_currency_basis", "币种对账依据", "text", {width: 240}),
     financing_measure_basis: f("financing_measure_basis", "融资指标口径", "text", {width: 220}),
     budget_entity_scope: f("budget_entity_scope", "机构范围", "text", {width: 240}),
     budget_printed_amount: f("budget_printed_amount", "预算原表金额与单位", "text", {width: 180}),
@@ -914,6 +917,10 @@
   };
 
   var T18_DISCLOSURE_FIELDS = {
+    funding_recipient_capacity: f("funding_recipient_capacity", "接收方身份", "text", {width: 190}),
+    funding_closing_available_usd: f("funding_closing_available_usd", "交割时可用额（USD）", "text", {width: 180}),
+    funding_milestone_conditional_usd: f("funding_milestone_conditional_usd", "按里程碑可获金额（USD）", "text", {width: 205}),
+    sec_filing_accession: f("sec_filing_accession", "SEC 申报编号", "text", {width: 175}),
     recipient: f("recipient", "资金接收方", "text", {width: 185}),
     funding_amount_basis: f("funding_amount_basis", "金额口径", "text", {width: 180}),
     funding_purpose: f("funding_purpose", "拨款用途", "textarea", {width: 230, rows: 3}),

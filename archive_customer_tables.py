@@ -1,6 +1,6 @@
 """Build additional institution views from signed source ledgers and exact originals."""
 import csv
-from datetime import date as calendar_date, datetime
+from datetime import date as calendar_date, datetime, timedelta
 from hashlib import sha256
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
@@ -103,6 +103,16 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental, *
             if source_columns:
                 projected["field_source_urls"] = {field: d["source_url"] for field in sorted(source_columns)}
             add(tab, row["kt_id"], d["source_url"], key, source_channel="、".join(channels), **projected)
+
+    from archive_sec_award_agreements import sec_agreement_rows
+    agreements = list(sec_agreement_rows((supplemental or {}).get("sec_award_agreements"), scope))
+    agreement_sources = original_source_index(root, sums, read_signed, [row for row, _ in agreements])
+    for row, fields in agreements:
+        channels = original_channels(agreement_sources, row)
+        source = row["source_url"]
+        key = ("sec_award_agreement", fields["recipient"], fields["counterparty"], fields["program"], fields["period"])
+        add("T18", row["kt_id"], source, key, **fields, source_channel="、".join(channels),
+            field_source_urls=dict.fromkeys(fields, source))
 
     for row in (supplemental or {}).get("research", {}).get("rows", []):
         values = dict(row["values"])
@@ -293,6 +303,7 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental, *
                   "period_start", "financial_statement_scope", "budget_entity_scope")
         values = {key: d[key] for key in fields if key in d}
         key = tuple(str(d.get(field, "")).rstrip("/") for field in ("metric", "period_end", "period_kind"))
+        values.update(reconciled_quarter_evidence(d, row["field_evidence"].get("unit"), public_url))
         add("T17", row["kt_id"], source, key, source_channel="、".join(channels), **values)
     for index, row in enumerate(funding_details):
         details = dict(row)
@@ -301,6 +312,32 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental, *
     return {tab: [row for _, row in sorted(data.items(), key=lambda item: (item[0][0], str(item[0][1:]))) ]
             for tab, data in tables.items()}
 
+
+
+def reconciled_quarter_evidence(values, receipt, public_url):
+    if not receipt or receipt.get("basis") != "filed_full_year_minus_same_start_filed_nine_months_matches_issuer_quarter":
+        return {}
+
+    source = public_url(receipt["source_url"])
+    annual, interim = receipt["annual"], receipt["nine_months"]
+    prior_end = calendar_date.fromisoformat(interim["end"])
+    required_fields = (values["period_start"], values["period_end"])
+    if (not source or not re.fullmatch(r"https://data[.]sec[.]gov/api/xbrl/companyfacts/CIK[0-9]{10}[.]json", source)
+            or not re.fullmatch(r"[a-f0-9]{64}", receipt["source_sha256"])
+            or receipt["pointer"] != "/facts/us-gaap/RevenueFromContractWithCustomerExcludingAssessedTax/units/USD"
+            or (annual["form"], annual["fp"], interim["form"], interim["fp"]) != ("10-K", "FY", "10-Q", "Q3")
+            or (annual["fy"], annual["start"]) != (interim["fy"], interim["start"])
+            or not annual["start"] < interim["end"] < annual["end"]
+            or ((prior_end + timedelta(days=1)).isoformat(), annual["end"]) != required_fields
+            or (receipt["period_start"], receipt["period_end"]) != required_fields
+            or values["unit"] != "USD" or values["period_kind"] != "quarter"
+            or receipt["reconciled_usd"] != values["value"]
+            or annual["val"] - interim["val"] != values["value"]):
+        raise ValueError("Quarter currency reconciliation differs from the issuer and statutory filings")
+
+    label = "同财年 SEC 美元全年累计收入减前九个月，与发行人季度值一致"
+    return {"fiscal_currency_basis": label,
+            "field_source_urls": {"unit": source, "fiscal_currency_basis": source}}
 
 
 def same_financial_fact(existing, ktid, candidate, source, raw_period):
