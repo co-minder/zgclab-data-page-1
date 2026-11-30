@@ -21,6 +21,12 @@ PROFILES = {
         "description": ("finding", "impact", "corrective_action"),
         "dates": {"report_published_on": ("report_publication_date", "publication_date")},
     },
+    "final_audit_finding_reported_in_official_followup": {
+        "hosts": {"www.epa.gov"},
+        "primary": "finding",
+        "description": ("finding", "audit_issued", "followup_status"),
+        "dates": {},
+    },
     "closed_records_disposition_finding": {
         "hosts": {"www.archives.gov", "archives.gov"},
         "primary": "finding",

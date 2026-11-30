@@ -1312,7 +1312,7 @@ def rsi_index(index, summary):
     projection = {
         "institutions": institutions, "source_tables": source_tables,
         **{name: summary[name] for name in ("rsi_progress", "source_field_lineage", "source_extensions", "original_three_mappings", "field_coverage",
-                                        "live_onboarding", "research_seed_progress") if name in summary},
+                                        "live_onboarding", "research_seed_progress", "uk_contract_pipeline_progress") if name in summary},
     }
     return (index.replace(roster, "window.ZGCLAB_RSI_INSTITUTIONS = ", 1)
             + "window.ZGCLAB_RSI_VERIFIED = " + literal(projection) + ";\n")
@@ -2025,6 +2025,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("authority_agreements", "监管机关最终命令与行政和解", "T05", "rows"),
         ("trade_notice_digests", "官方贸易简报所载行政公告", "T05", "rows"),
         ("institutional_academic_sites", "大学官网教学分校和合作教学点", "T12", "rows"),
+        ("fbi_statutory_assignment", "联邦成文法指定行政管理关系", "T12", "rows"),
         ("federal_subgrants", "联邦转拨资助披露", "T11", "rows"),
         ("federal_subgrants", "联邦一级转拨申报明细", "T18", "rows"),
         ("ies_awards", "教育科学研究所项目库", "T11", "rows"),
@@ -2300,6 +2301,11 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             append_public(published,cells,tab,institutional_academic_sites(
                 academic_sites, approved_scope, published[tab], digest(basis.encode()), public_url
             ))
+        if tab == "T12" and (statutory_assignment := supplement.get("fbi_statutory_assignment")):
+            from archive_public_source_additions import fbi_administered_statutory_entity
+            append_public(published, cells, tab, fbi_administered_statutory_entity(
+                statutory_assignment, approved_scope, published[tab]
+            ))
         if tab == "T08" and retained_recruitment:
             basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
             fill_retained_recruitment(published[tab], retained_recruitment, digest(basis.encode()))
@@ -2417,6 +2423,11 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             visible_tabs[kid] += int(n > 0)
         files[f"{tab}_{name}.js"] = f"window.ZGCLAB_INST_{tab} = {literal(rows)};\n"
     summary["additional_tables"] = {tab: len(rows) for tab, rows in extra.items()}
+    if contract_runs := supplement.get("uk_contract_pipeline_progress"):
+        from archive_customer_tables import uk_contract_pipeline_progress
+        summary["uk_contract_pipeline_progress"] = uk_contract_pipeline_progress(
+            contract_runs, approved_scope, extra["T18"]
+        )
     if seed_queue := supplement.get("t19_original_seed_queue"):
         from archive_customer_tables import research_seed_progress
         summary["research_seed_progress"] = research_seed_progress(

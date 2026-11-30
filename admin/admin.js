@@ -2174,6 +2174,15 @@
       rsiTable("各交付栏覆盖", coverageHeadings, tabRows),
       "覆盖按机构 × 栏目计。重点字段齐要求该栏每条记录的重点字段均有值。" +
       (showGaps ? " 共 " + rsiNumber(total.gaps) + " 个机构 × 栏目 × 字段待补。" : ""));
+    var contractRuns = snapshot.uk_contract_pipeline_progress;
+    if (Array.isArray(contractRuns) && contractRuns.length) {
+      html += rsiSection("rsi-uk-contract-pipeline", "英国采购合同自动化实测",
+        rsiTable("英国采购合同实测", ["实测方式", "机构数", "检索公告", "生成合同", "已在 T18 的合同"],
+          contractRuns.map(function (run) {
+            return rsiRow(esc(run.mode), [rsiNumber(run.institutions), rsiNumber(run.notices),
+              rsiNumber(run.projected), rsiNumber(run.already_listed)]);
+          })), "从供应商公告检索、法定主体匹配，到核对签约公告及生成入表数据。试跑生成数会包含已上线合同。");
+    }
     var researchSeeds = snapshot.research_seed_progress;
     if (researchSeeds && Array.isArray(researchSeeds.inputs)) {
       var researchSummary = rsiNumber(researchSeeds.institutions) + " 家 · " +

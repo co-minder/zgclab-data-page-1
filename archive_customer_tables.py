@@ -553,3 +553,26 @@ def research_seed_progress(queue, root, scope, read_signed, published):
             "pending_institutions": len(next_ids), "existing_records": len(published),
             "inputs": [{"label": ORIGINAL_CHANNELS[name], "rows": queue["inputs"][name]["normalized_rows"],
                         "linked_rows": len(hits[name])} for name in ORIGINAL_CHANNELS]}
+
+
+def uk_contract_pipeline_progress(runs, scope, published):
+    """Expose the scope of the pipeline test and its overlap with the archive."""
+    labels = {"archived_cohort": "多机构原件重放", "fresh_online": "零缓存线上采集"}
+    deployed = {(row["kt_id"], row.get("funding_transaction_id")) for row in published}
+    if {run["kind"] for run in runs} != set(labels) or len(runs) != len(labels):
+        raise ValueError("Contract pipeline proof needs both measured runs")
+    result = []
+    for run in runs:
+        count, notices = run["institutions"], run["notices"]
+        projected = run["projected"]
+        keys = {(row["kt_id"], row["transaction"]) for row in projected}
+        if (type(count) is not int or not 1 <= count <= len(scope)
+                or type(notices) is not int or not 0 <= notices <= count * 20
+                or len(keys) != len(projected) or len({kid for kid, _ in keys}) > count
+                or any(type(kid) is not int or kid not in scope or
+                       not re.fullmatch(r"ocds-h6vhtk-[a-f0-9]{6}/[a-zA-Z0-9_-]+", transaction)
+                       for kid, transaction in keys)):
+            raise ValueError("Contract pipeline run proof differs from its scoped inputs")
+        result.append({"mode": labels[run["kind"]], "institutions": count, "notices": notices,
+                       "projected": len(keys), "already_listed": len(keys & deployed)})
+    return result

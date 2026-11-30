@@ -1666,3 +1666,37 @@ def trade_notice_digest(group, scope, previous, public_url, display_value):
             "field_source_urls": {"risk_point": issuer, "risk_desc": page, "source_document_dates": issuer},
             "source_document_dates": [{"kind": "regulatory_order_public_notice_date", "day": day, "url": issuer}],
         }
+
+
+def fbi_administered_statutory_entity(group, approved, existing):
+    """Project the statutory administrative assignment with its separate relationship qualifier."""
+    if not group:
+        return
+    if group["schema"] != "zgclab.uscode-fbi-administrative-assignment.v1" or len(group["rows"]) != 1:
+        raise ValueError("Unexpected statutory assignment record")
+    item, = group["rows"]
+    kid, values, evidence = item["kt_id"], item["values"], item["field_evidence"]
+    entity = "National Gang Intelligence Center"
+    source = "https://uscode.house.gov/us/usc/119-120/t34/s41507/"
+    description = "《美国法典》第34编第41507(a)节规定，该中心设在美国联邦调查局并由其管理。"
+    clause = "to be housed at and administered by the Federal Bureau of Investigation"
+    relation_path = '//p[@class="statutory-body" and normalize-space(translate(., " ", " "))="(a) Establishment"]/following-sibling::p[1]'
+    pointers = {"entity_name": ('//h3[@class="section-head"]', entity),
+                "control_basis": (relation_path, clause), "business_description": (relation_path, clause)}
+    if (kid != 1000110 or kid not in approved or item["tab"] != "T12"
+            or item["statutory_relation_kind"] != "administrative_subordination"
+            or item["statutory_citation"] != "34 U.S.C. § 41507(a)"
+            or values != {"entity_name": entity, "control_basis": "explicit_control",
+                          "business_description": description, "source_url": source}
+            or evidence.keys() != pointers.keys()
+            or any(row["kt_id"] == kid and row["entity_name"].strip().casefold() == entity.casefold()
+                   for row in existing)):
+        raise ValueError("Public statute does not support the distinct scoped administrative entity")
+    digest = "c97a0e5195876d9d855f7481d5ff43b27819ce7d1cba4c2a2f36ca4ae5c94691"
+    for field, (path, literal) in pointers.items():
+        ref, = evidence[field]
+        if (evidence_url(ref) != source or ref["source_sha256"] != digest
+                or ref["pointer"] != path or ref["source_literal"] != literal):
+            raise ValueError("Statutory source must match the captured provision verbatim")
+    yield {**values, "kt_id": kid, "source_urls": [source], "field_source_urls": dict.fromkeys(pointers, source),
+           "statutory_control_evidence": {"kind": "administrative_subordination", "url": source}}
