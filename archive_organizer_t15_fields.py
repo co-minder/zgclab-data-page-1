@@ -4,7 +4,7 @@ import re
 from urllib.parse import urlsplit
 
 FIELDS = {'topic','start_date','conference_type'}
-HOSTS = {1001210:'www.brookings.edu',1002550:'www.astate.edu'}
+HOSTS = {1001210:'www.brookings.edu',1001290:'www.cfr.org',1002550:'www.astate.edu'}
 TOPIC_KINDS = {'official_organizer_event_subject','organizer_explicit_workshop_topics'}
 TYPE_KIND = 'organizer_exact_event_title_genre'
 DATE_KINDS = {'organizer_named_event_calendar_day','same_day_organizer_notice_publication_year'}

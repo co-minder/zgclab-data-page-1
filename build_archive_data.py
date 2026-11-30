@@ -2373,13 +2373,15 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
                                for row in published[tab]}
             append_public(published, cells, tab, (row for row in named_events
                           if (row["kt_id"], row["source_url"].rstrip("/")) not in existing_events))
-            if organizer_fields := supplement.get("official_organizer_t15_fields"):
-                from archive_organizer_t15_fields import apply_organizer_t15_fields
-                apply_organizer_t15_fields(published[tab], organizer_fields, public_url)
-                source_extensions.append({"label": "主办方活动页明确的主题、日期和类型", "tab": tab,
-                                          "records": len(organizer_fields["rows"]),
-                                          "institutions": len({row["ktid"] for row in organizer_fields["rows"]})})
-                summary["source_extensions"] = source_extensions
+            for key, label in (("official_organizer_t15_fields", "主办方活动页明确的主题、日期和类型"),
+                               ("cfr_education_topics", "CFR 教育活动原件中的课程主题")):
+                if organizer_fields := supplement.get(key):
+                    from archive_organizer_t15_fields import apply_organizer_t15_fields
+                    apply_organizer_t15_fields(published[tab], organizer_fields, public_url)
+                    source_extensions.append({"label": label, "tab": tab,
+                                              "records": len(organizer_fields["rows"]),
+                                              "institutions": len({row["ktid"] for row in organizer_fields["rows"]})})
+                    summary["source_extensions"] = source_extensions
         if tab == "T09" and (communications := supplement.get("public_communications")):
             from archive_public_source_additions import institution_public_communications
             basis = digest(f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n".encode())
@@ -2483,6 +2485,15 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             append_public(published, cells, tab, trade_notice_digest(
                 trade_digest, approved_scope, published[tab], public_url, display_value
             ))
+        if tab in {"T02", "T04"} and (fac_findings := supplement.get("fac_financial_record_findings")):
+            from archive_fac_financial_record_findings import fac_financial_record_findings
+            rows = list(fac_financial_record_findings(
+                fac_findings, tab, approved_scope, published[tab], public_url, display_value
+            ))
+            append_public(published, cells, tab, rows)
+            source_extensions.append({"label": "联邦审计清算所公开财务审计报告", "tab": tab,
+                                      "records": len(rows), "institutions": len({row["kt_id"] for row in rows})})
+            summary["source_extensions"] = source_extensions
         if tab == "T04" and (recordkeeping := supplement.get("official_t04_records_governance")):
             from archive_records_governance_findings import records_governance_findings
             rows = records_governance_findings(recordkeeping, approved_scope, published[tab], public_url, display_value)
@@ -2497,6 +2508,13 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             )
             append_public(published, cells, tab, rows)
             source_extensions.append({"label": "市场监管总局公开经营者集中审查决定", "tab": tab,
+                                      "records": len(rows), "institutions": len({row["kt_id"] for row in rows})})
+            summary["source_extensions"] = source_extensions
+        if tab == "T05" and (sec_orders := supplement.get("sec_final_commercial_orders")):
+            from archive_t05_sec_orders import project_sec_commercial_orders
+            rows = list(project_sec_commercial_orders(sec_orders, approved_scope, published[tab], public_url, display_value))
+            append_public(published, cells, tab, rows)
+            source_extensions.append({"label": "SEC 公开的涉华商业最终行政命令", "tab": tab,
                                       "records": len(rows), "institutions": len({row["kt_id"] for row in rows})})
             summary["source_extensions"] = source_extensions
         if tab == "T05" and (announcements := supplement.get("institutional_announcements")):
