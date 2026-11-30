@@ -234,6 +234,11 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental, *
         for kid, url, values in official_session_rows((supplemental or {}).get(group, {}), public_url):
             add("T20", kid, url, tuple(values[k] for k in ("event_name", "session_name", "session_date", "start_time")), **values)
 
+    from archive_t20_agenda_timezones import apply_agenda_timezone_fills
+    apply_agenda_timezone_fills(
+        tables["T20"].values(), (supplemental or {}).get("official_t20_agenda_timezone_fills"), public_url
+    )
+
     annuals = [(supplemental or {}).get("sec_annual"), *(supplemental or {}).get("additional_sec_annual", [])]
     for group in annuals:
         for kid, url, key, values in sec_annual_metrics(group, tables["T17"].values(), METRICS):
@@ -494,21 +499,22 @@ def read_supplement(path, checksum):
     return json.loads(data)
 
 
-def research_seed_progress(queue, root, scope, read_signed, published):
-    """Show the candidate queue separately from the published research records."""
+def original_seed_progress(queue, root, scope, read_signed, published, *, tab="T19"):
+    """Reconcile an original-table queue with the published records of the same tab."""
+    title_field = {"T19": "title", "T20": "event_name"}[tab]
     manifest = (root / "delivery.json").read_bytes()
     sums = json.loads(manifest)["files"]
-    if (queue["schema"] != "t19_seed_queue_v1" or queue["target"] != "T19"
+    if (queue["schema"] != f"{tab.lower()}_seed_queue_v1" or queue["target"] != tab
             or queue["delivery_sha256"] != sha256(manifest).hexdigest()
             or queue["delivered_institutions"] != len(scope)
             or not 0 <= queue["institutions_with_official_hosts"] <= len(scope)
             or set(queue["inputs"]) != set(ORIGINAL_CHANNELS)):
-        raise ValueError("T19 seed queue does not match the verified original inputs")
+        raise ValueError(f"{tab} seed queue does not match the verified original inputs")
 
     def url_key(url):
         parsed = urlsplit(url)
         if parsed.scheme != "https" or not parsed.hostname or parsed.port or parsed.username:
-            raise ValueError("T19 research candidate requires a public HTTPS URL")
+            raise ValueError(f"{tab} candidate requires a public HTTPS URL")
         return parsed.hostname.removeprefix("www."), parsed.path.rstrip("/")
 
     def title_key(title):
@@ -520,11 +526,11 @@ def research_seed_progress(queue, root, scope, read_signed, published):
         inputs = queue["inputs"][name]
         archived = list(csv.DictReader(io.StringIO(read_signed(root, sums, relative).decode("utf-8-sig"))))
         if inputs["sha256"] != sums[relative] or inputs["normalized_rows"] != len(archived):
-            raise ValueError("T19 seed queue input differs from its signed table")
+            raise ValueError(f"{tab} seed queue input differs from its signed table")
         originals[name] = {(int(row["ktid"]), row["source_id"]): row for row in archived}
     url_index = {(row["kt_id"], urlsplit(row["source_url"]).hostname.removeprefix("www."),
                   urlsplit(row["source_url"]).path.rstrip("/")) for row in published if row.get("source_url")}
-    title_index = {(row["kt_id"], title_key(row["title"])) for row in published}
+    title_index = {(row["kt_id"], title_key(row[title_field])) for row in published}
     seen = set()
     next_ids = set()
     pending = 0
@@ -534,7 +540,7 @@ def research_seed_progress(queue, root, scope, read_signed, published):
         key = kid, *url_key(url)
         if (kid not in scope or key in seen or not seed["provenance"]
                 or seed["verification_state"] != "pending_publisher_verification"):
-            raise ValueError("T19 research candidate is duplicated, outside scope or has the wrong state")
+            raise ValueError(f"{tab} candidate is duplicated, outside scope or has the wrong state")
         seen.add(key)
         for ref in seed["provenance"]:
             name = ref["dataset"]
@@ -544,7 +550,7 @@ def research_seed_progress(queue, root, scope, read_signed, published):
                     or ref["binding"] == "direct_url" and url_key(row["url"]) != key[1:]
                     or ref["binding"] == "explicit_text_link" and matched_url not in row["text"]
                     or ref["binding"] not in {"direct_url", "explicit_text_link"}):
-                raise ValueError("T19 research candidate does not resolve to its signed source row")
+                raise ValueError(f"{tab} candidate does not resolve to its signed source row")
             hits[name].add((kid, ref["source_id"]))
         if key not in url_index and (kid, title_key(key[2].rsplit("/", 1)[-1])) not in title_index:
             pending += 1

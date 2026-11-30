@@ -1312,7 +1312,7 @@ def rsi_index(index, summary):
     projection = {
         "institutions": institutions, "source_tables": source_tables,
         **{name: summary[name] for name in ("rsi_progress", "source_field_lineage", "source_extensions", "original_three_mappings", "field_coverage",
-                                        "live_onboarding", "research_seed_progress", "uk_contract_pipeline_progress") if name in summary},
+                                        "live_onboarding", "research_seed_progress", "agenda_seed_progress", "uk_contract_pipeline_progress") if name in summary},
     }
     return (index.replace(roster, "window.ZGCLAB_RSI_INSTITUTIONS = ", 1)
             + "window.ZGCLAB_RSI_VERIFIED = " + literal(projection) + ";\n")
@@ -2480,11 +2480,12 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         summary["uk_contract_pipeline_progress"] = uk_contract_pipeline_progress(
             contract_runs, approved_scope, extra["T18"]
         )
-    if seed_queue := supplement.get("t19_original_seed_queue"):
-        from archive_customer_tables import research_seed_progress
-        summary["research_seed_progress"] = research_seed_progress(
-            seed_queue, root, approved_scope, authenticated_file, extra["T19"]
-        )
+    from archive_customer_tables import original_seed_progress
+    for tab, label in (("T19", "research_seed_progress"), ("T20", "agenda_seed_progress")):
+        if seed_queue := supplement.get(f"{tab.lower()}_original_seed_queue"):
+            summary[label] = original_seed_progress(
+                seed_queue, root, approved_scope, authenticated_file, extra[tab], tab=tab
+            )
     metadata_fields = {"kt_id", "source_urls", "field_source_urls", "source_url", "roster_classification_fields"}
     coverage_by_field = {}
     for tab, rows in {**published, **extra}.items():

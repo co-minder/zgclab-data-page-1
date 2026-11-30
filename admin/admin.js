@@ -2230,18 +2230,23 @@
               rsiNumber(run.projected), rsiNumber(run.already_listed)]);
           })), "从供应商公告检索、法定主体匹配，到核对签约公告及生成入表数据。试跑生成数会包含已上线合同。");
     }
-    var researchSeeds = snapshot.research_seed_progress;
-    if (researchSeeds && Array.isArray(researchSeeds.inputs)) {
-      var researchSummary = rsiNumber(researchSeeds.institutions) + " 家 · " +
-        rsiNumber(researchSeeds.candidates) + " 个候选链接 · " + rsiNumber(researchSeeds.pending) +
-        " 个待回采 · 涉及 " + rsiNumber(researchSeeds.pending_institutions) + " 家";
-      html += rsiSection("rsi-research-discovery", "原始三表的研究成果候选",
-        rsiTable("研究成果候选来源", ["原始表", "已扫描记录", "关联候选的原始记录"],
-          researchSeeds.inputs.map(function (item) {
+    [
+      [snapshot.research_seed_progress, "rsi-research-discovery", "研究成果"],
+      [snapshot.agenda_seed_progress, "rsi-agenda-discovery", "会议议程"]
+    ].forEach(function (route) {
+      var seeds = route[0];
+      var kind = route[2];
+      if (!seeds || !Array.isArray(seeds.inputs)) return;
+      var discoverySummary = rsiNumber(seeds.institutions) + " 家 · " +
+        rsiNumber(seeds.candidates) + " 个候选链接 · " + rsiNumber(seeds.pending) +
+        " 个待回采 · 涉及 " + rsiNumber(seeds.pending_institutions) + " 家";
+      html += rsiSection(route[1], "原始三表的" + kind + "候选",
+        rsiTable(kind + "候选来源", ["原始表", "已扫描记录", "关联候选的原始记录"],
+          seeds.inputs.map(function (item) {
             return rsiRow(esc(item.label), [rsiNumber(item.rows), rsiNumber(item.linked_rows)]);
-          })) + '<p>正式研究成果档案 ' + rsiNumber(researchSeeds.existing_records) + ' 条。</p>',
-        researchSummary);
-    }
+          })) + '<p>正式' + kind + '档案 ' + rsiNumber(seeds.existing_records) + ' 条。</p>',
+        discoverySummary);
+    });
     html += rsiFieldCoverage(snapshot, auditedTabs);
     html += rsiOnboardingAutomation(progress.onboarding_automation);
     html += rsiMergerOnboarding(progress.eu_merger_onboarding);
