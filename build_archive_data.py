@@ -2021,6 +2021,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("issuer_financing_announcements", "公司融资原始公告", "T17", "rows"),
         ("documented_award_details", "美国联邦直接授予官方详情", "T18", "rows"),
         ("historical_proxy_ownership", "官方历史委托书机构持股表", "T10", "rows"),
+        ("issuer_named_investors", "企业公告和投资方组合披露", "T10", "rows"),
         ("institutional_academic_sites", "大学官网教学分校和合作教学点", "T12", "rows"),
         ("federal_subgrants", "联邦转拨资助披露", "T11", "rows"),
         ("federal_subgrants", "联邦一级转拨申报明细", "T18", "rows"),
@@ -2325,6 +2326,9 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             append_public(published, cells, tab, apply_audited_endowment_components(
                 published[tab], components, approved_scope, public_url
             ))
+        if tab == "T10" and (investors := supplement.get("issuer_named_investors")):
+            from archive_public_source_additions import issuer_named_investors
+            append_public(published, cells, tab, issuer_named_investors(investors, approved_scope, published[tab]))
         shown = Counter(row["kt_id"] for row in published[tab])
         for kid in sorted(approved_scope):
             cell = cells[f"{kid}/{tab}"]

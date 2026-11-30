@@ -1309,3 +1309,36 @@ def civic_workforce_partnerships(group, approved, existing, public_url):
             raise ValueError("Civic workforce announcement must identify each distinct participating institution")
         seen.add(key)
         yield {**values,"field_source_urls":dict.fromkeys(sorted(values.keys()-{"kt_id","source_url"}),url)}
+
+
+def issuer_named_investors(group, approved, existing):
+    """Publish named investment disclosures while preserving the disclosed date basis."""
+    if group["schema"] != "issuer_disclosed_investor_relationships/v1":
+        raise ValueError("Unexpected issuer investment disclosure schema")
+    required = {
+        "shareholder_name", "institution_nature", "investment_time", "other_summary",
+        "investment_disclosure_basis", "source_url",
+    }
+    seen = {
+        (row["kt_id"], row["shareholder_name"].casefold().strip())
+        for row in existing if row.get("shareholder_name")
+    }
+    for item in group["rows"]:
+        kid, values, evidence = item["kt_id"], item["values"], item["field_evidence"]
+        if (item["tab"] != "T10" or type(kid) is not int or kid not in approved
+                or values.keys() != required or evidence.keys() != required
+                or any(not isinstance(value, str) or not value.strip() for value in values.values())):
+            raise ValueError("Unexpected issuer investment disclosure fields")
+        urls = {field: [evidence_url(ref) for ref in refs] for field, refs in evidence.items()}
+        if (any(not refs for refs in urls.values()) or values["source_url"] not in urls["source_url"]
+                or values["source_url"] not in urls["shareholder_name"]):
+            raise ValueError("Investment disclosure requires issuer evidence for the named relationship")
+        key = kid, values["shareholder_name"].casefold().strip()
+        if key in seen:
+            raise ValueError("Investment disclosure duplicates an existing relationship")
+        seen.add(key)
+        links = {field: refs[0] for field, refs in urls.items()}
+        source_urls = list(dict.fromkeys([values["source_url"], *sorted(
+            {url for refs in urls.values() for url in refs} - {values["source_url"]}
+        )]))
+        yield {**values, "kt_id": kid, "source_urls": source_urls, "field_source_urls": links}

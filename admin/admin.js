@@ -992,6 +992,7 @@
   };
 
   var T10_PROXY_FIELDS = {
+    investment_disclosure_basis: f("investment_disclosure_basis", "投资披露口径", "text", {width: 178}),
     reported_share_count: f("reported_share_count", "披露股数", "text", {width: 145}),
     reported_share_class: f("reported_share_class", "股份类别", "text", {width: 160}),
     proxy_ownership_table_day: f("proxy_ownership_table_day", "代理声明表格基准日", "date", {width: 175}),
