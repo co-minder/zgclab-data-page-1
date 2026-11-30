@@ -1608,13 +1608,14 @@
       esc(label) + '</h2>' + (description ? '<p>' + esc(description) + '</p>' : '') + '</header>' + body + '</section>';
   }
 
-  function rsiInstitution(id) {
+  function rsiInstitution(id, tab) {
     var roster = window.ZGCLAB_RSI_INSTITUTIONS;
     var institution = Array.isArray(roster) ? roster.find(function (item) {
       return String(item.kt_id) === String(id);
     }) : getInstitution(id);
     if (!institution) return esc(id);
-    return '<a href="#/admin/institutions/' + encodeURIComponent(String(id)) + '">' +
+    var tabQuery = tab ? "?tab=" + encodeURIComponent(tab) : "";
+    return '<a href="#/admin/institutions/' + encodeURIComponent(String(id)) + tabQuery + '">' +
       esc(institution.name || id) + '</a>';
   }
 
@@ -2084,6 +2085,36 @@
       return Number.isInteger((fieldCoverage[route[0]] || {}).original_linked_rows);
     });
     if (extraRoutes.length) {
+      var customerQuestions = {
+        T16: ["机构何时发生了更名、改组或其他正式变更？", ["event_date", "effective_date"]],
+        T17: ["机构规模如何变化？哪些数字可以按同一口径比较？", ["unit", "period_end"]],
+        T18: ["谁给谁提供了资助或合同？金额、币种和对应期间是什么？", ["amount", "period"]],
+        T19: ["机构发布了哪些报告、论文或政策简报？何时发表？", ["published_date", "authors"]],
+        T20: ["活动有哪些分场？各分场何时开始和结束？", ["start_time", "end_time"]]
+      };
+      var customerView = rsiTable("新增五表档案示例", ["栏目", "客户可以查什么", "示例档案", "关键字段有值"],
+        extraRoutes.map(function (route) {
+          var code = route[0];
+          var definition = TAB_BY_CODE[code];
+          var counts = fieldCoverage[code];
+          var question = customerQuestions[code];
+          var bestId = null;
+          var bestCount = 0;
+          ids.forEach(function (id) {
+            var n = ((index[id] || {})[code] || {}).verified || 0;
+            if (n > bestCount) {
+              bestId = id;
+              bestCount = n;
+            }
+          });
+          var fields = question[1].map(function (key) {
+            return esc(resolveField(definition, key).label) + " " +
+              rsiNumber(counts.fields[key] || 0) + " / " + rsiNumber(counts.rows);
+          });
+          return rsiRow(esc(definition.label), [esc(question[0]),
+            bestId ? rsiInstitution(bestId, code) + " · " + rsiNumber(bestCount) + " 条" : "—",
+            fields.join("<br>")]);
+        }));
       var sourceFields = [
         ["舆情表", "title_cn、title_en、summary_cn、summary_en、content、content_cn",
           "url、publish_source、publish_time"],
@@ -2109,7 +2140,7 @@
       var sourceRules = '<p>三张原始表统一按机构编号（kt_id）归档。先通过标题和正文识别事项类型，再按原文链接回采财报、授予记录、出版页或议程。发现时间、采集时间及发帖时间各自保留，业务日期按材料披露填写。财务和资助金额沿用原件的币种、期间及口径。</p>' +
         '<p>当前构建可自动读取已提取的批次并生成五张子表。新单位从原始记录自动识别候选、回采原件与提取字段的覆盖，仍按来源类型逐步验证。</p>';
       html += rsiSection("rsi-original-five-design", "原始三表如何生成新增五表",
-        routeSummary + sourceMap + sourceRules +
+        routeSummary + customerView + sourceMap + sourceRules +
         rsiTable("新增五表的取数规则", ["交付表", "三表入口与记录单位", "加工字段", "原件补采", "三表关联记录", "合计入表", "已使用的原始表"],
           extraRoutes.map(function (route) {
             var counts = fieldCoverage[route[0]];
