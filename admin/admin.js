@@ -944,7 +944,7 @@
     if (key === "risk_level") return {summary: "有明确涉华联系和影响依据时评估对华风险。标注 LLM 的等级由模型辅助判断。",
       options: ["未识别到风险 · 材料能够说明事项，且所述范围未见具体风险",
         "低 · 有具体但较有限的影响", "中 · 有实质影响，范围有限", "高 · 有明确重大不利后果或重大法律约束",
-        "证据不足 · 材料尚不足以作出判断", "尚未评估 · 还没有生成判断"]};
+        "证据不足 · 现有材料缺少明确的涉华影响、影响范围或程度", "尚未评估 · 还没有生成判断"]};
     if (key === "confidence") return {summary: "衡量公开材料对对华风险判断的支持程度。标注 LLM 的置信度由模型辅助判断。",
       options: ["高 · 有范围和结论明确的官方文件或正式披露", "中 · 来源可追溯，范围或状态还有不确定处",
         "低 · 材料支持有限", "证据不足 · 无法可靠判断", "尚未评估 · 还没有生成判断"]};
@@ -1501,7 +1501,7 @@
     if (/^T0[2-5]$/.test(def.code)) {
       var assessment = row.model_risk_assessment;
       var scored = key === "risk_level" || key === "confidence";
-      if (scored && row.risk_scope !== "涉华") return cellHtml(row.risk_scope === "未见涉华依据" ? "—" : "待评估", field);
+      if (scored && row.risk_scope !== "涉华") return cellHtml("证据不足", field);
       var insufficient = assessment && (assessment.insufficient || []).includes(key);
       if (scored && !value) content = cellHtml(insufficient ? "证据不足" : "尚未评估", field);
       if (assessment && (key === "risk_point" && assessment.generated_entry ||
@@ -1560,7 +1560,10 @@
     var cols = widths.map(function (w) { return '<col style="width:' + w + 'px">'; }).join("");
     var body = "";
     if (!pageData.items.length) {
-      body = '<tr role="row"><td role="cell" colspan="' + (columns.length + 2) + '" class="zga-empty">暂无数据</td></tr>';
+      var empty = /^T0[2-5]$/.test(def.code) ?
+        '暂无可评估事项 · 风险等级为证据不足 · 置信度为证据不足' : '暂无数据';
+      body = '<tr role="row"><td role="cell" colspan="' + (columns.length + 2) + '" class="zga-empty">' +
+        empty + '</td></tr>';
     } else {
       pageData.items.forEach(function (entry, idx) {
         var seq = (pageData.page - 1) * PAGE_SIZE + idx + 1;

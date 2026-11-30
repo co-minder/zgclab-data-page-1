@@ -20,7 +20,7 @@ LEGACY_ACTIONS = {
 }
 
 
-def scope_collected_risk(tab, row):
+def scope_collected_risk(tab, row, ratings):
     """Keep collected facts while rating them only against the China impact criterion."""
     if tab not in TABS or row.get("risk_scope") == "涉华":
         return
@@ -30,9 +30,19 @@ def scope_collected_risk(tab, row):
         row.update(risk_scope="涉华", china_impact=record[1], china_evidence_url=record[2])
     else:
         row["risk_scope"] = "待评估" if CHINA_NEXUS.search(summary) else "未见涉华依据"
-    # General ratings have no China-impact basis. The source inputs remain available unchanged.
-    for field in ("risk_level", "confidence", "model_risk_assessment"):
-        row.pop(field, None)
+    row.update(risk_level="证据不足", confidence="证据不足")
+    row.pop("model_risk_assessment", None)
+    if row["risk_scope"] != "涉华":
+        return
+    rating = ratings.get(str(row["kt_id"]))
+    if not rating or rating["source_url"] != row["china_evidence_url"]:
+        return
+    if (rating["level"] not in LEVELS or rating["confidence"] not in LEVELS - {"未识别到风险"}
+            or not isinstance(rating["reason"], str) or not 12 <= len(rating["reason"]) <= 150):
+        raise ValueError("Invalid source-linked China risk rating")
+    row.update(risk_level=rating["level"], confidence=rating["confidence"],
+               model_risk_assessment={"scope": "涉华事项", "reason": rating["reason"],
+                                      "fields": ["risk_level", "confidence"], "insufficient": []})
 
 
 def risk_observations(group, tab, approved, existing, public_url, display_value):
@@ -76,7 +86,7 @@ def risk_observations(group, tab, approved, existing, public_url, display_value)
                 row["field_source_urls"][field] = urls
         scores = {"risk_level": level, "confidence": confidence}
         fields = [key for key, value in scores.items() if value != "证据不足"]
-        row.update({key: scores[key] for key in fields})
+        row.update(scores)
         row["model_risk_assessment"] = {
             "scope": "涉华事项",
             "reason": reason,

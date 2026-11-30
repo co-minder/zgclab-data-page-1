@@ -2333,6 +2333,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         supplement.get("public_named_agendas"), supplement.get("t20_original_seed_queue"), approved_scope, public_url
     )
     from archive_risk_discovery import risk_observations, scope_collected_risk
+    china_ratings = supplement.get("archive_china_ratings", {})
     for tab, name in FILES.items():
         filename = f"{tab}_{name}.js"
         rows = baseline_rows(baseline / filename, tab)
@@ -2647,7 +2648,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
                                           "institutions": len({row["kt_id"] for row in rows})})
                 summary["source_extensions"] = source_extensions
         for row in published[tab]:
-            scope_collected_risk(tab, row)
+            scope_collected_risk(tab, row, china_ratings)
         shown = Counter(row["kt_id"] for row in published[tab])
         for kid in sorted(approved_scope):
             cell = cells[f"{kid}/{tab}"]
