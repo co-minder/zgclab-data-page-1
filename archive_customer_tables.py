@@ -41,6 +41,7 @@ ORIGINAL_CHANNELS = {"reviewed_news": "舆情表", "reviewed_clue": "线索表",
 
 def extension_tables(root, sums, scope, read_signed, public_url, supplemental, *, funding_details=()):
     tables = {tab: {} for tab in FILES}
+    raw_financial_periods = {}
 
     def add(tab, ktid, url, key, **fields):
         if type(ktid) is not int or ktid not in scope:
@@ -70,7 +71,9 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental, *
 
     for obs in observations("financial_filing_facts"):
         d = obs["values"]
-        add("T17", obs["ktid"], d["evidence_url"], (d["accession_number"], d["concept_name"], d["fiscal_period_end"]),
+        key = (d["accession_number"], d["concept_name"], d["fiscal_period_end"])
+        raw_financial_periods.setdefault((obs["ktid"], *key), (d.get("period_kind"), d.get("period_start")))
+        add("T17", obs["ktid"], d["evidence_url"], key,
             metric=METRICS.get(d["concept_name"], d["concept_name"]), value=d["fact_value"],
             unit=d["unit"], period_end=d["fiscal_period_end"], filing_type=d["form_type"])
 
@@ -85,8 +88,6 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental, *
                 amount=d["disclosed_amount"], period=d["reporting_year"])
 
     for batch, tab, fields, key_fields in (
-        ("original_financial", "T17", ("metric", "value", "unit", "period_end", "filing_type", "announcement_date", "period_kind"),
-         ("metric", "period_end", "period_kind")),
         ("original_funding", "T18", ("transaction_kind", "program", "counterparty", "recipient", "amount", "currency", "period", "announcement_date",
             "funding_transaction_id", "funding_amount_basis", "funding_purpose"),
          ("transaction_kind", "program", "period")),
@@ -97,11 +98,6 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental, *
         for row, channels in original_mapped_rows(root, sums, read_signed, supplemental or {}, batch, tab):
             d = row["values"]
             key = tuple(str(d.get(field, "")).rstrip("/") for field in key_fields)
-            if tab == "T17" and any(
-                    existing["kt_id"] == row["kt_id"] and existing.get("metric") == d["metric"]
-                    and existing.get("period_end") == d["period_end"] and existing.get("value") == d["value"]
-                    and existing.get("unit") == d["unit"] for existing in tables[tab].values()):
-                continue
             projected = {field: d[field] for field in fields if field in d}
             source_columns = {"summary_basis", "publication_venue"} & projected.keys() if tab == "T19" else set()
             if source_columns:
@@ -255,6 +251,30 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental, *
     ):
         if kid in scope:
             add("T17", kid, url, ("issuer_financing", *key), **values)
+    official_financial = tuple(tables["T17"].items())
+    for row, channels in original_mapped_rows(root, sums, read_signed, supplemental or {}, "original_financial", "T17"):
+        d = row["values"]
+        source = public_url(d["source_url"])
+        if not source:
+            continue
+        matches = [
+            existing for key, existing in official_financial
+            if same_financial_fact(existing, row["kt_id"], d, source, raw_financial_periods.get(key, (None, None)))
+        ]
+        if len(matches) == 1:
+            existing = matches[0]
+            source_channels = filter(None, existing.get("source_channel", "").split("、"))
+            existing["source_channel"] = "、".join(dict.fromkeys((*source_channels, *channels)))
+            links = [public_url(ref["url"]) for ref in row["original_sources"]]
+            existing["source_urls"] = list(dict.fromkeys(filter(None, (
+                existing["source_url"], *existing.get("source_urls", []), source, *links,
+            ))))
+            continue
+        fields = ("metric", "value", "unit", "period_end", "filing_type", "announcement_date", "period_kind",
+                  "period_start", "financial_statement_scope", "budget_entity_scope")
+        values = {key: d[key] for key in fields if key in d}
+        key = tuple(str(d.get(field, "")).rstrip("/") for field in ("metric", "period_end", "period_kind"))
+        add("T17", row["kt_id"], source, key, source_channel="、".join(channels), **values)
     for index, row in enumerate(funding_details):
         details = dict(row)
         kid, source = details.pop("kt_id"), details.pop("source_url")
@@ -262,6 +282,30 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental, *
     return {tab: [row for _, row in sorted(data.items(), key=lambda item: (item[0][0], str(item[0][1:]))) ]
             for tab, data in tables.items()}
 
+
+
+def same_financial_fact(existing, ktid, candidate, source, raw_period):
+    if existing["kt_id"] != ktid or any(
+            existing.get(field) != candidate[field] for field in ("metric", "value", "unit", "period_end")):
+        return False
+    raw_kind, raw_start = raw_period
+    period_kind = existing.get("period_kind") or raw_kind
+    if not period_kind or period_kind != candidate.get("period_kind"):
+        return False
+    existing_start = (existing.get("period_start") or existing.get("sec_period_start")
+                      or existing.get("irs_period_start") or raw_start)
+    candidate_start = candidate.get("period_start")
+    if existing_start or candidate_start:
+        if existing_start != candidate_start:
+            return False
+    elif period_kind == "duration" and existing["source_url"] != source:
+        return False
+    scope_fields = ("financial_statement_scope", "budget_entity_scope")
+    original_scope = tuple(candidate.get(field) for field in scope_fields)
+    official_scope = tuple(existing.get(field) for field in scope_fields)
+    if any(original_scope) or any(official_scope):
+        return original_scope == official_scope
+    return existing["source_url"] == source
 
 
 def civic_research_rows(group, public_url):
