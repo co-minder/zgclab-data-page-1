@@ -826,7 +826,7 @@
     var total = allInstitutions().length;
     return '<div class="zga-page">' +
       '<div class="zga-page-head"><div><h1>机构档案</h1><p>' + total + ' 家重点机构 · ' + snapshotTabs(archiveVerification()).length + ' 类子表 · 静态演示数据</p></div>' +
-      '<a class="zga-btn zga-btn-sm" href="#/admin/rsi">RSI 探索进度</a></div>' +
+      '<a class="zga-btn zga-btn-sm" href="#/admin/rsi">探索进度</a></div>' +
       '<section class="zga-card">' +
         '<div class="zga-list-toolbar">' +
           '<form class="zga-search" data-form="search" role="search">' +
@@ -866,6 +866,21 @@
     return typeof translated === "string" && translated !== row[field] && ARCHIVE_HAN.test(translated) ? translated : "";
   }
 
+  function archiveNeedsChinese(value) {
+    var text = displayValue(value);
+    return /[A-Za-z]{2,}/.test(text) &&
+      (!ARCHIVE_HAN.test(text) || /(?:[A-Za-z]{2,}[ -]+){3}[A-Za-z]{2,}/.test(text));
+  }
+
+  function archiveChineseValue(def, row, key) {
+    var original = fieldValueLabel(row[key], resolveField(def, key));
+    if (archiveNeedsChinese(original)) {
+      var translation = archiveTranslation(row, key);
+      if (translation) return translation;
+    }
+    return ARCHIVE_HAN.test(displayValue(original)) ? original : "";
+  }
+
   function nameVariants(def, row, key) {
     var pair = ARCHIVE_NAME_PAIRS[def.code];
     if (!pair || (key !== pair[0] && key !== pair[1])) return null;
@@ -890,7 +905,12 @@
     }
     var existing = new Set(columns.map(function (field) { return ARCHIVE_EXISTING_ZH[field]; }).filter(Boolean));
     return columns.filter(function (field) { return !existing.has(field); }).flatMap(function (field) {
-      if ((pair && pair.includes(field)) || !rows.some(function (row) { return archiveTranslation(row, field); })) return [field];
+      if (pair && pair.includes(field)) return [field];
+      var source = resolveField(def, field);
+      var hasTranslation = rows.some(function (row) {
+        return archiveNeedsChinese(fieldValueLabel(row[field], source)) && archiveTranslation(row, field);
+      });
+      if (!hasTranslation) return [field];
       return [field, ARCHIVE_EXISTING_ZH[field] || ARCHIVE_ZH_PREFIX + field];
     });
   }
@@ -1168,7 +1188,7 @@
     var sourceField = key.startsWith(ARCHIVE_ZH_PREFIX) ? key.slice(ARCHIVE_ZH_PREFIX.length) :
       Object.keys(ARCHIVE_EXISTING_ZH).find(function (field) { return ARCHIVE_EXISTING_ZH[field] === key; });
     if (sourceField) {
-      return '<span lang="zh-CN">' + cellHtml(archiveTranslation(row, sourceField), resolveField(def, key)) + '</span>';
+      return '<span lang="zh-CN">' + cellHtml(archiveChineseValue(def, row, sourceField), resolveField(def, key)) + '</span>';
     }
     var name = nameVariants(def, row, key);
     var value = name === null ? row[key] : name;
@@ -1305,7 +1325,9 @@
   function recordFields(def, row, verified) {
     var columns = detailColumns(def, verified, [row]).slice();
     def.fields.forEach(function (field) {
-      if (columns.indexOf(field.key) < 0) columns.push(field.key);
+      if (columns.indexOf(field.key) < 0 && !Object.values(ARCHIVE_EXISTING_ZH).includes(field.key)) {
+        columns.push(field.key);
+      }
     });
     ["confidence", "source_url", "registry_source_urls"].forEach(function (key) {
       if (columns.indexOf(key) < 0 && (row[key] != null || key === "source_url" && row.source_urls)) {
@@ -1676,7 +1698,7 @@
     mount(buildDetailHtml(inst, opts));
   }
 
-  /* ---------- RSI 探索进度 ---------- */
+  /* ---------- 探索进度 ---------- */
   var RSI_SOURCE_LABELS = {
     event: "会议活动", funding_and_funds: "资助与基金", institution: "机构与官方账号",
     ownership_disclosure: "股权披露", policy_and_risk: "政策与风险",
@@ -2134,7 +2156,7 @@
     var rounds = Array.isArray(progress.rounds) ? progress.rounds : [];
     var labels = Object.assign({}, RSI_SOURCE_LABELS, progress.source_labels);
     var auditedTabs = snapshotTabs(snapshot);
-    var html = '<div class="zga-page zga-rsi"><div class="zga-page-head"><div><h1>RSI 探索进度</h1>' +
+    var html = '<div class="zga-page zga-rsi"><div class="zga-page-head"><div><h1>探索进度</h1>' +
       (ids.length ? '<p>' + rsiNumber(ids.length) + ' 家机构 · ' + rsiNumber(ids.length * auditedTabs.length) +
         ' 个机构 × 栏目</p>' : '') +
       '</div><a class="zga-btn zga-btn-sm" href="#/admin/institutions">机构档案</a></div>';
@@ -2432,7 +2454,7 @@
     try {
       var crumb = document.getElementById("crumb");
       var inst = currentView === "detail" ? getInstitution(currentKtId) : null;
-      var label = currentView === "rsi" ? "RSI 探索进度" :
+      var label = currentView === "rsi" ? "探索进度" :
         currentView === "detail" ? (inst && inst.name ? inst.name : "机构详情") : "机构档案";
       if (crumb) {
         crumb.innerHTML = currentView !== "list"

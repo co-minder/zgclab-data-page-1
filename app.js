@@ -1304,7 +1304,7 @@
     if (r.name === "admin") {
       const isRsi = r.id === "rsi";
       setActive("admin", isRsi ? "admin-rsi" : "admin");
-      setCrumb(isRsi ? "<b>RSI 探索进度</b>" : "<b>机构档案</b>");
+      setCrumb(isRsi ? "<b>探索进度</b>" : "<b>机构档案</b>");
       view.innerHTML = '<div class="skeleton">正在加载机构档案…</div>';
       const signal = routeController.signal;
       const institution = r.id === "institutions" ? r.extra : r.id;
