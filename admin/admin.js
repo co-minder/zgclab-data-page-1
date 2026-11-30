@@ -1033,6 +1033,7 @@
     source_document_date: "文档所载日期",
     records_schedule_case_closure_date: "档案处置案件结案日",
     report_publication_date: "报告发布日期",
+    announced_public_briefing_date: "发布会日期",
     regulatory_document_date: "监管文书日期",
     decision_document_date: "决定文书日期",
     historical_audit_as_of_date: "历史审计基准日",
@@ -1458,10 +1459,14 @@
       ? ' <a href="' + esc(applicability.guidance_source) + '" target="_blank" rel="noopener noreferrer">登记机关说明</a>' : '';
     var legal = applicability.reason
       ? '<p>' + esc(applicability.reason) + authority + entitySource + systemSource + guidanceSource + '</p>' : '';
+    var filingContext = review.filing_context || {};
+    var filing = filingContext.reason && validLink(filingContext.source) ?
+      '<p>' + esc(filingContext.reason) + ' <a href="' + esc(filingContext.source) +
+      '" target="_blank" rel="noopener noreferrer">Form 990 申报原件</a></p>' : '';
     return '<aside class="zga-verification" aria-label="来源与核验">' +
       '<p><strong>' + esc(status) + '</strong> · 核验 ' + esc(review.verified) +
       ' 条 · 展示 ' + esc(review.shown) + ' 条 · 证据片段 ' + esc(review.passages) +
-      ' 个 · 复核 ' + esc(review.reviewed) + ' 个</p>' + legal + gaps + intake + tables +
+      ' 个 · 复核 ' + esc(review.reviewed) + ' 个</p>' + legal + filing + gaps + intake + tables +
       governancePolicySources(def, ktId, raw) + regulatorySources(def, ktId, raw) +
       historicalOwnershipSources(def, ktId, raw) + legalEntitySources(def, ktId, raw) + '</aside>';
   }
@@ -2138,6 +2143,48 @@
         ["社媒表", "title、original_content、chinese_translation",
           "content_url、source_url、attachment_urls、media_urls、account_id、publish_time"]
       ];
+      var fieldRoutes = [
+        ["T16",
+          "从舆情标题和正文识别更名、设立、合并或章程变化",
+          "用线索的发布主体和正文确认是哪家机构，沿原文地址查登记",
+          "从机构账号的发布正文或附件提取变更事项",
+          "机构名称、事项类型、事项名称、公告日期",
+          "登记号、实际生效日与登记机关"],
+        ["T17",
+          "从财报报道正文提取带报告期和币种的指标",
+          "沿线索原文地址读取财报附表及原有计量单位",
+          "从财报发布帖及附件定位报告期与指标",
+          "指标名称、金额或数量、单位、报告期间",
+          "合并范围、财报原列单位与比较口径"],
+        ["T18",
+          "从授予或合同报道提取交易双方和对应项目",
+          "沿线索原文地址或存证定位授予、合同及付款原件",
+          "从授予公告帖正文或附件提取交易对象及披露金额",
+          "授予方、接收方、项目、金额、币种、交易类别",
+          "交易编号，区分签约金额、承诺金额和实付金额"],
+        ["T19",
+          "从发布报道的标题、正文和链接定位作品页",
+          "从原文链接定位成果页，并从作品正文提取或翻译摘要",
+          "从成果发布帖、作品链接或附件定位独立成果",
+          "作品题名、类型、作者、发布日期、中文摘要",
+          "作者署名、正式发表日期、DOI 和发表载体"],
+        ["T20",
+          "从活动报道定位主办方、母活动和议程链接",
+          "沿线索原文链接或存证读取议程、议程 PDF 或分场页",
+          "从活动帖正文、媒体或附件定位分场排期",
+          "母活动、分场标题、日期、开场时间",
+          "分场结束时间、时区与排期版本"]
+      ];
+      var lineage = rsiTable("按原始表看新增五表字段",
+        ["交付表", "舆情表取什么", "线索表取什么", "社媒表取什么", "可提取字段", "优先回采原件的字段", "三表已覆盖机构"],
+        fieldRoutes.map(function (route) {
+          var code = route[0];
+          var counts = fieldCoverage[code];
+          var institutions = counts.original_linked_institutions;
+          return rsiRow(esc(code + " " + TAB_BY_CODE[code].label),
+            route.slice(1).map(esc).concat(
+              Number.isInteger(institutions) ? rsiNumber(institutions) + " / " + rsiNumber(ids.length) : "—"));
+        }));
       var linkedTotal = extraRoutes.reduce(function (sum, route) {
         return sum + fieldCoverage[route[0]].original_linked_rows;
       }, 0);
@@ -2155,7 +2202,7 @@
       var sourceRules = '<p>三张原始表统一按机构编号（kt_id）归档。先通过标题和正文识别事项类型，再按原文链接回采财报、授予记录、出版页或议程。发现时间、采集时间及发帖时间各自保留，业务日期按材料披露填写。财务和资助金额沿用原件的币种、期间及口径。</p>' +
         '<p>当前构建可自动读取已提取的批次并生成五张子表。新单位从原始记录自动识别候选、回采原件与提取字段的覆盖，仍按来源类型逐步验证。</p>';
       html += rsiSection("rsi-original-five-design", "原始三表如何生成新增五表",
-        routeSummary + customerView + sourceMap + sourceRules +
+        routeSummary + customerView + sourceMap + lineage + sourceRules +
         rsiTable("新增五表的取数规则", ["交付表", "三表入口与记录单位", "加工字段", "原件补采", "三表关联记录", "合计入表", "已使用的原始表"],
           extraRoutes.map(function (route) {
             var counts = fieldCoverage[route[0]];

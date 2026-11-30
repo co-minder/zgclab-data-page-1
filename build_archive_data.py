@@ -1372,6 +1372,33 @@ def collection_checklist(root, approved_scope):
     return {ktid:list(items.values()) for ktid,items in grouped.items()}
 
 
+def nonprofit_shareholder_filing_scope(group, approved):
+    if group is None:
+        return {}
+    signed = json.dumps(group, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    if digest(signed.encode()) != "0b12f000b7900279bd474543ec969c2fa4a6dfebe455ab4849198cd93ceb61ee":
+        raise ValueError("Unexpected nonprofit Form 990 proof; replay the exact original first")
+    notes = {}
+    for case in group["cases"]:
+        kid = case["kt_id"]
+        source = public_url(case["source_url"])
+        entity = public_url(case["entity_source_url"])
+        if kid not in approved or not source or not entity:
+            raise ValueError("Nonprofit legal scope exceeds the roster or its public evidence")
+        period = f"{case['tax_period_start']} 至 {case['tax_period_end']}"
+        notes[kid] = {
+            "applicability": {
+                "reason": f"Form 990（{period}）第 VI 部分第 6 项填写无成员或股东。该申报期的股东情况不适用。",
+                "authority": "Form 990 申报原件", "source_url": source, "entity_source_url": entity,
+            },
+            "filing_context": {
+                "reason": f"Form 990（{period}）第 IV 部分第 33、34、35a 项均回答否，申报期内未列示相关或受控实体。",
+                "source_url": source,
+            },
+        }
+    return notes
+
+
 def panel(cell, shown):
     def fields(key):
         return [x for x in cell.get(key, []) if isinstance(x, str) and SAFE_NAME.fullmatch(x)]
@@ -1394,6 +1421,9 @@ def panel(cell, shown):
         guidance = basis.get("statutory_evidence", {}).get("registrar_guidance_no_owners", {})
         if guidance_source := public_url(guidance.get("source_url")):
             result["applicability"]["guidance_source"] = guidance_source
+    if context := cell.get("filing_context"):
+        result["filing_context"] = {"reason": display_value(context["reason"]),
+                                    "source": public_url(context["source_url"])}
     return result
 
 
@@ -2024,6 +2054,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("issuer_named_investors", "企业公告和投资方组合披露", "T10", "rows"),
         ("authority_agreements", "监管机关最终命令与行政和解", "T05", "rows"),
         ("trade_notice_digests", "官方贸易简报所载行政公告", "T05", "rows"),
+        ("institutional_announcements", "官方发布会公布的机构措施", "T05", "rows"),
         ("institutional_academic_sites", "大学官网教学分校和合作教学点", "T12", "rows"),
         ("fbi_statutory_assignment", "联邦成文法指定行政管理关系", "T12", "rows"),
         ("federal_subgrants", "联邦转拨资助披露", "T11", "rows"),
@@ -2245,6 +2276,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             row["field_source_urls"]["dept_function_zh"] = link
     files = {}
     visible_tabs = Counter()
+    filing_notes = nonprofit_shareholder_filing_scope(supplement.get("nonprofit_shareholder_scope"), approved_scope)
     for tab, name in FILES.items():
         filename = f"{tab}_{name}.js"
         rows = baseline_rows(baseline / filename, tab)
@@ -2353,6 +2385,13 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             source_extensions.append({"label": "美国政府问责局采购审查和异议决定", "tab": tab,
                                       "records": len(rows), "institutions": len({row["kt_id"] for row in rows})})
             summary["source_extensions"] = source_extensions
+        if tab == "T03" and (rulings := supplement.get("reported_court_dispositions")):
+            from archive_public_source_additions import reported_court_dispositions
+            rows = list(reported_court_dispositions(rulings, approved_scope, published[tab], public_url, display_value))
+            append_public(published, cells, tab, rows)
+            source_extensions.append({"label": "纽约州上诉判决原文与公开镜像", "tab": tab,
+                                      "records": len(rows), "institutions": len({row["kt_id"] for row in rows})})
+            summary["source_extensions"] = source_extensions
         if tab == "T05" and (agreements := supplement.get("authority_agreements")):
             from archive_public_source_additions import authority_agreements
             append_public(published, cells, tab, authority_agreements(
@@ -2370,6 +2409,11 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             source_extensions.append({"label": "监管和档案机构的记录保存文书", "tab": tab,
                                       "records": len(rows), "institutions": len({row["kt_id"] for row in rows})})
             summary["source_extensions"] = source_extensions
+        if tab == "T05" and (announcements := supplement.get("institutional_announcements")):
+            from archive_public_source_additions import published_institutional_announcements
+            append_public(published, cells, tab, published_institutional_announcements(
+                announcements, approved_scope, published[tab], public_url, display_value
+            ))
         shown = Counter(row["kt_id"] for row in published[tab])
         for kid in sorted(approved_scope):
             cell = cells[f"{kid}/{tab}"]
@@ -2377,6 +2421,14 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
                 cell = {**cell, "rows": cell["rows"] + added}
                 if cell["status"] in {"not_applicable", "collection_gap"} or cell["rows"] == added:
                     cell["status"] = "filled_with_open_fields"
+            if kid in filing_notes:
+                if tab == "T10":
+                    if cell["rows"] or shown[kid]:
+                        raise ValueError("Nonprofit scope opinion conflicts with a published shareholder")
+                    cell = {**cell, "status": "not_applicable", "focus_missing": [], "focus_partial": [],
+                            "applicability": filing_notes[kid]["applicability"]}
+                elif tab == "T12":
+                    cell = {**cell, "filing_context": filing_notes[kid]["filing_context"]}
             summary["institutions"].setdefault(kid, {})[tab] = panel(cell, shown[kid])
             visible_tabs[kid] += int(shown[kid] > 0)
         if tab == "T01" and (official_profiles or founding):
@@ -2440,9 +2492,12 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
                          if field not in metadata_fields and populated_business_field(value))
         coverage_by_field[tab] = {"rows": len(rows), "fields": dict(sorted(counts.items()))}
         if tab in EXTRA_FILES:
-            coverage_by_field[tab]["original_linked_rows"] = sum(
-                bool({"舆情表", "线索表", "社媒表"}.intersection(row.get("source_channel", "").split("、")))
-                for row in rows)
+            linked_rows = [
+                row for row in rows
+                if {"舆情表", "线索表", "社媒表"}.intersection(row.get("source_channel", "").split("、"))
+            ]
+            coverage_by_field[tab]["original_linked_rows"] = len(linked_rows)
+            coverage_by_field[tab]["original_linked_institutions"] = len({row["kt_id"] for row in linked_rows})
     summary["field_coverage"] = coverage_by_field
     original_three = []
     for tab, rows in {**published, **extra}.items():

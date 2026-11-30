@@ -1700,3 +1700,96 @@ def fbi_administered_statutory_entity(group, approved, existing):
             raise ValueError("Statutory source must match the captured provision verbatim")
     yield {**values, "kt_id": kid, "source_urls": [source], "field_source_urls": dict.fromkeys(pointers, source),
            "statutory_control_evidence": {"kind": "administrative_subordination", "url": source}}
+
+
+def published_institutional_announcements(group, scope, previous, public_url, display_value):
+    """Bind a dated official briefing and its archived dispatch to the named institution."""
+    if group["schema"] != "published_institutional_announcement/v1":
+        raise ValueError("Invalid institutional announcement schema")
+    seen = {(row["kt_id"], row.get("source_url")) for row in previous}
+    for row in group["rows"]:
+        kid, day = row["kt_id"], row["announced_on"]
+        issuer, values, evidence = row["issuer_url"], row["values"], row["evidence"]
+        source = values["source_url"]
+        if (row["tab"] != "T05" or type(kid) is not int or kid not in scope
+                or row["announcement_kind"] != "dated_spokesperson_briefing"
+                or date.fromisoformat(day).isoformat() != day
+                or not re.fullmatch(r"https://www\.mfa\.gov\.cn/web/fyrbt_[0-9]+/[0-9]{6}/t[0-9]{8}_[0-9]+\.shtml", issuer)
+                or f"/t{day.replace('-', '')}_" not in issuer
+                or not re.fullmatch(r"https://en\.chinadiplomacy\.org\.cn/[0-9]{4}-[0-9]{2}/[0-9]{2}/content_[0-9]+\.shtml", source)
+                or public_url(issuer) != issuer or public_url(source) != source
+                or set(values) != {"risk_point", "risk_desc", "source_url"}
+                or set(evidence) != {"publisher", "dated_announcement", "institutional_measures"}
+                or any(not isinstance(values[field], str) or display_value(values[field]) != values[field]
+                       for field in ("risk_point", "risk_desc")) or (kid, source) in seen):
+            raise ValueError("Announcement requires a dated original issuer and named organization scope")
+        if (len({ref["source_sha256"] for ref in evidence.values()}) != 1
+                or any(ref["source_url"] != source or not re.fullmatch(r"[a-f0-9]{64}", ref["source_sha256"])
+                       or not ref["pointer"].startswith("/html/") or not ref["anchors"] for ref in evidence.values())):
+            raise ValueError("Announcement does not bind to its dated publication evidence")
+        seen.add((kid, source))
+        yield {**values, "kt_id": kid, "source_urls": [source, issuer],
+               "field_source_urls": {"risk_point": issuer, "risk_desc": source, "source_document_dates": issuer},
+               "source_document_dates": [{"kind": "announced_public_briefing_date", "day": day, "url": issuer}]}
+
+
+def reported_court_dispositions(packets, approved, existing, public_url, display_value):
+    """Project an appellate holding with the court opinion and its sealed public reproduction."""
+    seen = {(row["kt_id"], row.get("source_url")) for row in existing}
+    fields = CIVIL_FIELDS["T03"]
+    for packet in packets:
+        if (set(packet) != {"schema", "status", "case", "evidence", "candidate_rows"}
+                or packet["schema"] != "zgclab.reported-court-disposition-review.v1"
+                or packet["status"] != "candidate_only"):
+            raise ValueError("Unsupported reported appellate disposition")
+        case = packet["case"]
+        kid = case["ktid"]
+        docket = case["docket"]
+        row, = packet["candidate_rows"]
+        values, refs = row["fields"], row["field_evidence"]
+        evidence = packet["evidence"]
+        if (type(kid) is not int or kid not in approved
+                or not re.fullmatch(r"20\d{2}-\d+", docket)
+                or case["disposition"] != "affirmance_with_costs_of_summary_judgment_dismissing_indemnity_claim"
+                or case["archived_capture_is_public_reproduction"] is not True
+                or case["published_original_available_on_web"] is not True
+                or set(row) != {"tab", "ktid", "fields", "field_evidence"} or row["tab"] != "T03" or row["ktid"] != kid
+                or set(values) != fields | {"source_url", "source_urls"} or set(refs) != fields
+                or any(not isinstance(values[key], str) or display_value(values[key]) != values[key] for key in fields)
+                or values["org_name"] != case["counterparty_legal_name"]
+                or set(evidence) != {"case", "court", "date", "scope", "parties", "holding"}
+                or any(not isinstance(items, list) or not items or not set(items) <= evidence.keys()
+                       for items in refs.values())):
+            raise ValueError("Appellate decision does not support the scoped archive record")
+        if (docket not in evidence["case"]["quote"].replace("–", "-")
+                or not all(name.upper() in evidence["parties"]["quote"].upper()
+                           for name in (case["subject_legal_name"], case["counterparty_legal_name"]))
+                or "dismissing the cause of action for common-law indemnification" not in evidence["scope"]["quote"]
+                or "affirmed, with costs" not in evidence["holding"]["quote"]
+                or "Appellate Division" not in evidence["court"]["quote"]
+                or datetime.strptime(evidence["date"]["quote"], "%d %B %Y").date().isoformat() != case["decision_on"]):
+            raise ValueError("Appellate record must bind the parties to the exact indemnity outcome")
+        links = {}
+        captures = set()
+        originals = set()
+        for label, ref in evidence.items():
+            source = ref["published_original"]
+            page = ref["published_original_page"]
+            mirror = ref["capture_url"]
+            digest = ref["capture_sha256"]
+            if (ref["capture_kind"] != "public_court_text_reproduction" or ref["locator_type"] != "html_xpath"
+                    or type(page) is not int or page < 1 or not ref["pointer"].startswith("/html/body/")
+                    or not ref["quote"] or not re.fullmatch(r"[a-f0-9]{64}", digest)
+                    or not re.fullmatch(r"https://www\.nycourts\.gov/courts/ad2/Handdowns/20\d{2}/Decisions/D\d+[.]pdf", source)
+                    or not re.fullmatch(r"https://case-law\.vlex\.com/vid/[a-z0-9-]+-\d+", mirror)
+                    or public_url(source) != source or public_url(mirror) != mirror):
+                raise ValueError("Appellate evidence requires a court original and locatable public reproduction")
+            links[label] = f"{source}#page={page}"
+            captures.add((mirror, digest))
+            originals.add(source)
+        official = links["holding"]
+        if (len(captures) != 1 or len(originals) != 1 or values["source_url"] != official
+                or values["source_urls"] != [official, next(iter(captures))[0]] or (kid, official) in seen):
+            raise ValueError("Appellate decision sources must agree without a duplicate record")
+        seen.add((kid, official))
+        yield {**values, "kt_id": kid, "field_source_urls": {key: links[items[0]] for key, items in refs.items()}}
