@@ -2006,6 +2006,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("jpm_student_programs", "雇主官网的校园招聘和培养项目目录", "T08", "rows"),
         ("cfr_restricted_donor_catalog", "CFR 年报机构项目捐助名录", "T11", "rows"),
         ("audited_endowment_notes", "经审计的捐赠基金附注", "T13", "rows"),
+        ("astate_official_endowments", "校区审计附注与具名捐赠基金", "T13", "rows"),
         ("public_communications", "机构官网发布入口", "T09", "additions"),
         ("official_funding_by_institution", "捐助方年报项目资助与财政部成交记录", "T11", "rows"),
         ("public_legal_registrations", "官方法人登记与公司细则原件", "T16", "rows"),
@@ -2311,6 +2312,9 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         if tab == "T11" and (donor_catalogue := supplement.get("cfr_restricted_donor_catalog")):
             from archive_cfr_donor_catalog import checked_rows
             append_public(published, cells, tab, checked_rows(donor_catalogue, approved_scope, published[tab], public_url))
+        if tab == "T13" and (campus_endowments := supplement.get("astate_official_endowments")):
+            from archive_astate_endowments import astate_endowments
+            append_public(published, cells, tab, astate_endowments(campus_endowments, approved_scope, published[tab], public_url))
         shown = Counter(row["kt_id"] for row in published[tab])
         for kid in sorted(approved_scope):
             cell = cells[f"{kid}/{tab}"]

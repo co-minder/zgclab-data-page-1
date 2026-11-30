@@ -170,7 +170,7 @@ def checked_rows(group, approved, existing, public_url):
         identity = key(values)
         if identity not in seen:
             seen.add(identity)
-            yield {**values, "field_source_urls": dict.fromkeys(FIELDS, URL)}
+            yield {**values, "field_source_urls": dict.fromkeys(sorted(FIELDS), URL)}
 
 
 def main():
