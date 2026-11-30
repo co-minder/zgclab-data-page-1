@@ -2396,6 +2396,28 @@
         cells.map(rsiNumber));
     });
     html += rsiSection("rsi-chain", "从采集到交付", chain + rsiLayerDetails(archives, typed, labels));
+    var archiveCoverage = snapshot.roster_delivery_coverage;
+    if (archiveCoverage) {
+      var rosterRows = ids.map(function (id) {
+        var entry = archiveCoverage[id];
+        if (!entry) return rsiRow(rsiInstitution(id), ["—", "—", "—", "—", "—", "—", "—", "—"]);
+        return rsiRow(rsiInstitution(id), [
+          rsiNumber(entry.tabs) + " / " + rsiNumber(auditedTabs.length),
+          rsiNumber(entry.records),
+          rsiNumber(entry.translation_shown) + " / " + rsiNumber(entry.translation_needed),
+          rsiNumber(entry.tagged_rows),
+          entry.logo ? "有" : "—",
+          rsiNumber(entry.portraits) + " / " + rsiNumber(entry.staff_rows) + "（" + rsiNumber(entry.staff_sources) + " 条有资料链接）",
+          rsiNumber(entry.record_images),
+          rsiNumber(entry.china_records) + " 条有依据 · " + rsiNumber(entry.china_pending) + " 条待评估 · " +
+            rsiNumber(entry.china_model_rows) + " 条模型辅助"
+        ]);
+      });
+      html += rsiSection("rsi-roster-delivery", "逐机构交付覆盖",
+        rsiTable("逐机构交付覆盖", ["机构", "有数据子表", "交付记录", "已有译文 / 待译范围",
+          "有自动标签的记录", "机构标识", "有照片 / 人员记录", "其他配图", "对华风险"], rosterRows),
+        "按本次正式快照统计。人员照片、资料链接和其他配图分别计数。");
+    }
     var extensions = Array.isArray(snapshot.source_extensions) ? snapshot.source_extensions : [];
     if (extensions.length) {
       html += rsiSection("rsi-source-extensions", "新增采集来源",

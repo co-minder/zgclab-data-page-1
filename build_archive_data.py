@@ -1357,7 +1357,8 @@ def rsi_index(index, summary):
     projection = {
         "institutions": institutions, "source_tables": source_tables,
         **{name: summary[name] for name in ("rsi_progress", "source_field_lineage", "source_extensions", "original_three_mappings", "field_coverage",
-                                        "live_onboarding", "research_seed_progress", "agenda_seed_progress", "uk_contract_pipeline_progress") if name in summary},
+                                        "live_onboarding", "research_seed_progress", "agenda_seed_progress", "uk_contract_pipeline_progress",
+                                        "roster_delivery_coverage") if name in summary},
     }
     return (index.replace(roster, "window.ZGCLAB_RSI_INSTITUTIONS = ", 1)
             + "window.ZGCLAB_RSI_VERIFIED = " + literal(projection) + ";\n")
@@ -2816,11 +2817,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             line = re.sub(r"(?<=coverage: )\d+", str(visible_tabs[int(m.group(1))]), line, count=1)
         index_lines.append(line)
     index_body = "\n".join(index_lines) + "\n"
-    files["rsi.js"] = rsi_index(index_body, summary)
-    if "rsi_progress" in summary:
-        for report in ("authority_catalog_trial", "epa_docket_trial", "regulatory_automation", "independent_directory_trial", "newsroom_trial", "onboarding_automation", "eu_merger_onboarding", "funding_automation"):
-            summary["rsi_progress"].pop(report, None)
-    files["index.js"] = index_body + SUMMARY + literal(summary) + ";\n"
+    files["index.js"] = index_body
 
     if bilingual := supplement.get("archive_bilingual"):
         from archive_bilingual import enrich
@@ -2832,6 +2829,15 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
     if images := supplement.get("archive_public_images"):
         from archive_images import add_images
         add_images(files, images, approved_scope)
+
+    from archive_roster_coverage import delivery_coverage
+    logos = supplement.get("archive_public_images", {}).get("institutions", {})
+    summary["roster_delivery_coverage"] = delivery_coverage(files, approved_scope, logos)
+    files["rsi.js"] = rsi_index(index_body, summary)
+    if "rsi_progress" in summary:
+        for report in ("authority_catalog_trial", "epa_docket_trial", "regulatory_automation", "independent_directory_trial", "newsroom_trial", "onboarding_automation", "eu_merger_onboarding", "funding_automation"):
+            summary["rsi_progress"].pop(report, None)
+    files["index.js"] = index_body + SUMMARY + literal(summary) + ";\n" + files["index.js"][len(index_body):]
 
     output.mkdir(parents=True, exist_ok=True, mode=0o700)
     if output.stat().st_mode & 0o077:
