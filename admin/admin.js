@@ -2234,6 +2234,23 @@
       var extensionTotal = extraRoutes.reduce(function (sum, route) {
         return sum + fieldCoverage[route[0]].rows;
       }, 0);
+      var sourceResults = rsiTable("三张原始表的实际入表覆盖",
+        ["交付表", "舆情表", "线索表", "社媒表", "未关联三表", "合计"],
+        extraRoutes.map(function (route) {
+          var code = route[0];
+          var counts = fieldCoverage[code];
+          var channels = sourceFields.map(function (source) {
+            var item = originalThree.find(function (entry) {
+              return entry.tab === code && entry.channel === source[0];
+            });
+            if (!item) return "0 条 · 0 家";
+            var example = item.example_kt_id ? "<br>" + rsiInstitution(item.example_kt_id, code) : "";
+            return rsiNumber(item.rows) + " 条 · " + rsiNumber(item.institutions) + " 家" + example;
+          });
+          return rsiRow(esc(code + " " + TAB_BY_CODE[code].label), channels.concat([
+            rsiNumber(counts.rows - counts.original_linked_rows) + " 条", rsiNumber(counts.rows) + " 条"
+          ]));
+        }));
       var sourceMap = rsiTable("原始三表字段入口", ["原始表", "用于提取的字段", "追溯及补采字段"],
         sourceFields.map(function (row) {
           return rsiRow(esc(row[0]), [esc(row[1]), esc(row[2])]);
@@ -2241,11 +2258,13 @@
       var routeSummary = '<p>新增五表共 <strong>' + rsiNumber(extensionTotal) +
         '</strong> 条，其中 <strong>' + rsiNumber(linkedTotal) +
         '</strong> 条关联原始三表，另有 <strong>' + rsiNumber(extensionTotal - linkedTotal) +
-        '</strong> 条来自专项原件来源。</p>';
+        '</strong> 条未关联这三张表。</p>';
       var sourceRules = '<p>三张原始表统一按机构编号（kt_id）归档。先通过标题和正文识别事项类型，再按原文链接回采财报、授予记录、出版页或议程。发现时间、采集时间及发帖时间各自保留，业务日期按材料披露填写。财务和资助金额沿用原件的币种、期间及口径。</p>' +
         '<p>当前构建可自动读取已提取的批次并生成五张子表。新单位从原始记录自动识别候选、回采原件与提取字段的覆盖，仍按来源类型逐步验证。</p>';
       html += rsiSection("rsi-original-five-design", "原始三表如何生成新增五表",
-        routeSummary + customerView + sourceMap + lineage + sourceRules +
+        routeSummary + customerView + sourceResults +
+        '<p>每格统计已入表记录和涉及的机构。样例链接打开相应机构档案。同一记录可关联多张原始表，合计按记录去重。0 条表示本批次尚无该路径的入表记录。</p>' +
+        sourceMap + lineage + sourceRules +
         rsiTable("新增五表的取数规则", ["交付表", "三表入口与记录单位", "加工字段", "原件补采", "三表关联记录", "合计入表", "已使用的原始表"],
           extraRoutes.map(function (route) {
             var counts = fieldCoverage[route[0]];
