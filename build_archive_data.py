@@ -2636,6 +2636,15 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             source_extensions.append({"label": "州立法机构采购程序审查", "tab": tab,
                                       "records": len(rows), "institutions": len({row["kt_id"] for row in rows})})
             summary["source_extensions"] = source_extensions
+        if tab in {"T02", "T03"} and (observations := supplement.get("archive_risk_discovery")):
+            from archive_risk_discovery import risk_observations
+            rows = list(risk_observations(observations, tab, approved_scope, published[tab], public_url, display_value))
+            append_public(published, cells, tab, rows)
+            if rows:
+                source_extensions.append({"label": "公开材料的 DeepSeek 事项归纳", "tab": tab,
+                                          "records": len(rows),
+                                          "institutions": len({row["kt_id"] for row in rows})})
+                summary["source_extensions"] = source_extensions
         shown = Counter(row["kt_id"] for row in published[tab])
         for kid in sorted(approved_scope):
             cell = cells[f"{kid}/{tab}"]
@@ -2761,7 +2770,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             summary[label] = original_seed_progress(
                 seed_queue, root, approved_scope, authenticated_file, extra[tab], tab=tab
             )
-    metadata_fields = {"kt_id", "source_urls", "field_source_urls", "source_url", "roster_classification_fields"}
+    metadata_fields = {"kt_id", "source_urls", "field_source_urls", "source_url", "roster_classification_fields", "model_risk_assessment"}
     coverage_by_field = {}
     for tab, rows in {**published, **extra}.items():
         counts = Counter()

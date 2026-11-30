@@ -1469,6 +1469,9 @@
       content = cellHtml("尚未评估", field);
     }
     var assessment = row.model_risk_assessment;
+    if (assessment && assessment.generated_entry && key === "risk_point") {
+      content += '<br><small class="zga-muted">DeepSeek 归纳</small>';
+    }
     if (assessment && (key === "risk_level" || key === "confidence")) {
       if ((assessment.insufficient || []).includes(key)) content = cellHtml("证据不足", field);
       if ((assessment.fields || []).includes(key) || (assessment.insufficient || []).includes(key)) {
