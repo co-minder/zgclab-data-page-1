@@ -1994,6 +1994,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("crossref", "Crossref DOI 登记", "T19", "rows"),
         ("scholarly_rss", "学术成果库订阅与作品原件", "T19", "rows"),
         ("warn", "加州雇主变动公告", "T17", "rows"),
+        ("omb_historical_aggregates", "OMB 公共预算数据库历史实际汇总", "T17", "rows"),
         ("federal_subgrants", "联邦转拨资助披露", "T11", "rows"),
         ("federal_subgrants", "联邦一级转拨申报明细", "T18", "rows"),
         ("ies_awards", "教育科学研究所项目库", "T11", "rows"),

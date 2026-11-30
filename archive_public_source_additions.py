@@ -1105,4 +1105,4 @@ def announced_education_partnerships(group, approved, existing, public_url):
                 or any(evidence_url(ref) != url for ref in refs.values())):
             raise ValueError("Partnership must bind both organizations to its distinct published announcement")
         seen.add(key)
-        yield {"kt_id":kid, **values, "field_source_urls":dict.fromkeys(required,url)}
+        yield {"kt_id":kid, **values, "field_source_urls":dict.fromkeys(sorted(required),url)}

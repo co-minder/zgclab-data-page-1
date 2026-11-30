@@ -289,3 +289,41 @@ def fill_audited_endowment_notes(rows, group, approved):
             links[key] = url
         row.update(values)
         row.setdefault("field_source_urls", {}).update(links)
+
+
+def omb_historical_aggregates(group, public_url):
+    if not group:
+        return
+    if (group["schema"] != "omb-historical-fiscal-aggregates/v1"
+            or not public_url(group["guide_url"]) or not public_url(group["published_table_url"])
+            or any(not re.fullmatch(r"[a-f0-9]{64}", group[key])
+                   for key in ("guide_sha256","published_table_sha256"))):
+        raise ValueError("Public budget aggregates require the current dataset guide and reconciliation table")
+    books = {"authority": (1,"净预算授权额"), "outlays": (2,"净预算支出")}
+    seen = set()
+    for row in group["rows"]:
+        kid, measure, year, amount = (row[key] for key in ("kt_id","metric_key","year","amount_usd_thousands"))
+        index, metric = books[measure]
+        url = public_url(row["source_url"])
+        ref = row["source_evidence"]
+        key = kid, measure, year
+        if (key in seen or type(kid) is not int or type(year) is not int or year not in range(2022,2026)
+                or metric != row["metric"] or not url or type(amount) is not int or not row["scope"]
+                or not url.endswith(f"/BUDGET-2027-DB-{index}.xlsx")
+                or urlsplit(url).netloc != "www.govinfo.gov"
+                or not re.fullmatch(r"[a-f0-9]{64}", ref["source_sha256"])
+                or ref["worksheet"] != "xl/worksheets/sheet1.xml"
+                or not re.fullmatch(r"[A-Z]{1,3}",ref["column"])
+                or not ref["rows"] or ref["rows"] != sorted(set(ref["rows"]))
+                or row["reconciled_table_16_1_2025"] is not (year==2025)):
+            raise ValueError("Budget row needs a fiscal actual amount and exact workbook location")
+        seen.add(key)
+        fields = {"metric":metric, "value":amount*1000, "unit":"USD", "period_end":f"{year}-09-30",
+                  "period_kind":"duration", "filing_type":"OMB FY2027 版 · 历年实际",
+                  "source_channel":"OMB 公共预算数据库", "budget_entity_scope":row["scope"],
+                  "budget_printed_amount":f"{amount:,} 千美元"}
+        fields["field_source_urls"]={"budget_entity_scope":group["guide_url"], "budget_printed_amount":url}
+        if year==2025:
+            fields["budget_reconciliation"]="与联邦预算表 16-1 的 2025 财年实际总额一致"
+            fields["field_source_urls"]["budget_reconciliation"]=group["published_table_url"]
+        yield kid, url, key[1:], fields

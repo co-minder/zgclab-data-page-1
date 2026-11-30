@@ -893,6 +893,9 @@
   };
 
   var T17_AUDIT_FIELDS = {
+    budget_entity_scope: f("budget_entity_scope", "机构范围", "text", {width: 240}),
+    budget_printed_amount: f("budget_printed_amount", "预算原表金额与单位", "text", {width: 180}),
+    budget_reconciliation: f("budget_reconciliation", "年度总额对照", "text", {width: 210}),
     irs_period_start: f("irs_period_start", "IRS 申报期起日", "date", {width: 150}),
     irs_return_member: f("irs_return_member", "IRS 压缩包内原件", "text", {width: 215}),
     audited_printed_amount: f("audited_printed_amount", "财报原列金额与单位", "text", { width: 185 }),

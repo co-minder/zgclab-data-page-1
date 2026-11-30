@@ -245,6 +245,10 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental, *
         (supplemental or {}).get("irs_form990_financial"), tables["T17"].values()
     ):
         add("T17", kid, url, ("irs_form990", *key), **values)
+    from archive_source_catalogs import omb_historical_aggregates
+    for kid, url, key, values in omb_historical_aggregates((supplemental or {}).get("omb_historical_aggregates"), public_url):
+        if kid in scope:
+            add("T17", kid, url, ("omb_history", *key), **values)
     for index, row in enumerate(funding_details):
         details = dict(row)
         kid, source = details.pop("kt_id"), details.pop("source_url")
