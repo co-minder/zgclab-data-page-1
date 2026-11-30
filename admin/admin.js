@@ -1513,7 +1513,7 @@
     }
     if (def.code === "T07" && key === "person_name" && value &&
         row.archive_name_zh_basis === "phonetic_transliteration") {
-      content += '<br><small class="zga-muted">音译</small>';
+      content += '<small class="zga-muted zga-name-note">音译</small>';
     }
     return content;
   }
@@ -1571,8 +1571,7 @@
         columns.forEach(function (key) {
           cells.push('<td role="cell" data-field="' + esc(key) + '">' +
             '<span class="zga-field-caption">' + archiveFieldTitle(def, key) + '</span>' +
-            renderField(def, entry.row, key, verified) +
-            '</td>');
+            '<div class="zga-detail-value">' + renderField(def, entry.row, key, verified) + '</div></td>');
         });
         cells.push('<td role="cell" class="zga-ops">' + rowOps(def.code, entry.key) + '</td>');
         body += '<tr role="row">' + cells.join("") + '</tr>';

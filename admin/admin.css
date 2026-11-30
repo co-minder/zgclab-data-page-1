@@ -946,3 +946,27 @@
   object-position: left center;
   border-radius: 6px;
 }
+
+.admin-app .zga-name-note { display: block; margin-block-start: 3px; }
+
+/* Keep record height independent of how much text a field contains. */
+@media (min-width: 601px) {
+  .admin-app .zga-detail-table tbody tr:has(.zga-record-action) { height: 108px; }
+  .admin-app .zga-detail-value {
+    max-height: 87px;
+    overflow: auto;
+    scrollbar-width: thin;
+  }
+}
+@media (max-width: 600px) {
+  .admin-app .zga-detail-table tbody tr:has(.zga-record-action) {
+    height: 240px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .admin-app .zga-detail-table td.zga-record-action {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
+}
