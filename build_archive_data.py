@@ -2811,6 +2811,10 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             summary["rsi_progress"].pop(report, None)
     files["index.js"] = index_body + SUMMARY + literal(summary) + ";\n"
 
+    if bilingual := supplement.get("archive_bilingual"):
+        from archive_bilingual import enrich
+        enrich(files, bilingual)
+
     output.mkdir(parents=True, exist_ok=True, mode=0o700)
     if output.stat().st_mode & 0o077:
         raise ValueError("Archive output directory must be private (chmod 700)")

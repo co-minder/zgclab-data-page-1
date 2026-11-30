@@ -847,9 +847,59 @@
   }
 
   /* ---------- 详情页 ---------- */
+  var ARCHIVE_ZH_PREFIX = "archive_zh:";
+  var ARCHIVE_NAME_PAIRS = {
+    T01: ["kt_org_name", "kt_org_name_en", "中文机构名称"],
+    T06: ["dept_name", "dept_name_en", "中文部门名称"],
+    T07: ["person_name", "person_name_en", "中文姓名"]
+  };
+  var ARCHIVE_EXISTING_ZH = {dept_function: "dept_function_zh", summary: "summary_zh"};
+  var ARCHIVE_HAN = /[\u3400-\u9fff]/;
+
+  function archiveTranslation(row, field) {
+    var translated = row[ARCHIVE_EXISTING_ZH[field]] || (row.archive_zh || {})[field];
+    return typeof translated === "string" && translated !== row[field] && ARCHIVE_HAN.test(translated) ? translated : "";
+  }
+
+  function nameVariants(def, row, key) {
+    var pair = ARCHIVE_NAME_PAIRS[def.code];
+    if (!pair || (key !== pair[0] && key !== pair[1])) return null;
+    var original = String(row[pair[0]] || "");
+    var english = String(row[pair[1]] || "");
+    var chinese = "";
+    var split = original.match(/^(.+?)\s*[（(]([^()（）]+)[）)]$/);
+    if (split && ARCHIVE_HAN.test(split[1]) !== ARCHIVE_HAN.test(split[2])) {
+      chinese = ARCHIVE_HAN.test(split[1]) ? split[1] : split[2];
+      if (!english || ARCHIVE_HAN.test(english)) english = ARCHIVE_HAN.test(split[1]) ? split[2] : split[1];
+    } else if (ARCHIVE_HAN.test(original)) {
+      chinese = original;
+    }
+    if (!english || ARCHIVE_HAN.test(english)) english = /[A-Za-z]/.test(original) && !ARCHIVE_HAN.test(original) ? original : "";
+    return key === pair[1] ? english : chinese || archiveTranslation(row, pair[0]);
+  }
+
+  function archiveBilingualColumns(def, rows, columns) {
+    var pair = ARCHIVE_NAME_PAIRS[def.code];
+    if (pair && columns.indexOf(pair[0]) >= 0 && columns.indexOf(pair[1]) < 0) {
+      columns = columns.flatMap(function (field) { return field === pair[0] ? [field, pair[1]] : [field]; });
+    }
+    var existing = new Set(columns.map(function (field) { return ARCHIVE_EXISTING_ZH[field]; }).filter(Boolean));
+    return columns.filter(function (field) { return !existing.has(field); }).flatMap(function (field) {
+      if ((pair && pair.includes(field)) || !rows.some(function (row) { return archiveTranslation(row, field); })) return [field];
+      return [field, ARCHIVE_EXISTING_ZH[field] || ARCHIVE_ZH_PREFIX + field];
+    });
+  }
+
   function resolveField(def, key) {
+    if (key.startsWith(ARCHIVE_ZH_PREFIX)) {
+      var source = resolveField(def, key.slice(ARCHIVE_ZH_PREFIX.length));
+      return Object.assign({}, source, {key: key, label: source.label + "（中文）", type: "text", valueLabels: null});
+    }
     for (var i = 0; i < def.fields.length; i++) {
-      if (def.fields[i].key === key) return def.fields[i];
+      if (def.fields[i].key === key) {
+        var pair = ARCHIVE_NAME_PAIRS[def.code];
+        return pair && key === pair[0] ? Object.assign({}, def.fields[i], {label: pair[2]}) : def.fields[i];
+      }
     }
     if (def.code === "T14" && T14_ANNOUNCEMENT_FIELDS[key]) return T14_ANNOUNCEMENT_FIELDS[key];
     if (def.code === "T15" && T15_HOST_FIELDS[key]) return T15_HOST_FIELDS[key];
@@ -1095,20 +1145,28 @@
   function detailColumns(def, verified, rows) {
     var columns = verified && def.columns.indexOf("source_url") < 0
       ? def.columns.concat(["source_url"]) : def.columns;
-    if (!verified || !rows || !rows.length) return columns;
+    if (!rows || !rows.length) return columns;
+    if (!verified) return archiveBilingualColumns(def, rows, columns);
     var extra = supplementalFieldDefinitions(def);
-    if (!extra) return columns;
+    if (!extra) return archiveBilingualColumns(def, rows, columns);
     var labels = Object.keys(extra).filter(function (key) {
       return rows.some(function (row) {
         return row[key] && (def.code === "T18" || key === "summary_zh" ||
           (row.field_source_urls && validLink(row.field_source_urls[key])));
       });
     });
-    return labels.length ? columns.slice(0, 2).concat(labels, columns.slice(2)) : columns;
+    if (labels.length) columns = columns.slice(0, 2).concat(labels, columns.slice(2));
+    return archiveBilingualColumns(def, rows, columns);
   }
 
   function renderField(def, row, key, verified) {
-    var value = row[key];
+    var sourceField = key.startsWith(ARCHIVE_ZH_PREFIX) ? key.slice(ARCHIVE_ZH_PREFIX.length) :
+      Object.keys(ARCHIVE_EXISTING_ZH).find(function (field) { return ARCHIVE_EXISTING_ZH[field] === key; });
+    if (sourceField) {
+      return '<span lang="zh-CN">' + cellHtml(archiveTranslation(row, sourceField), resolveField(def, key)) + '</span>';
+    }
+    var name = nameVariants(def, row, key);
+    var value = name === null ? row[key] : name;
     if (key === "source_url" && (verified || value == null) && row.source_urls) value = row.source_urls;
     if (key === "source_document_dates" && Array.isArray(value)) {
       return value.filter(function (entry) {
@@ -1139,7 +1197,11 @@
         String(row.asset_type).startsWith("机构官方账号（")) {
       return '<a href="' + esc(value) + '" target="_blank" rel="noopener noreferrer">' + esc(value) + '</a>';
     }
-    var fieldSource = verified && row.field_source_urls && validLink(row.field_source_urls[key]);
+    var sourceKey = key;
+    var pair = ARCHIVE_NAME_PAIRS[def.code];
+    if (pair && key === pair[1] && name === row[pair[0]] &&
+        !(row.field_source_urls || {})[key]) sourceKey = pair[0];
+    var fieldSource = verified && row.field_source_urls && validLink(row.field_source_urls[sourceKey]);
     var linkedText = fieldSource && displayValue(fieldValueLabel(value, field));
     if (linkedText && (key === "reported_share_count" || key === "endowment_year_end_balance_usd" || key === "fund_assets_usd") && typeof value === "number") {
       linkedText = value.toLocaleString("en-US");
@@ -1228,6 +1290,10 @@
       }[row.founding_date_basis];
       if (foundingLabel) content += '<br><small class="zga-muted">' + esc(foundingLabel) + '</small>';
     }
+    if (def.code === "T07" && key === "person_name" && value &&
+        row.archive_name_zh_basis === "phonetic_transliteration") {
+      content += '<br><small class="zga-muted">音译</small>';
+    }
     return content;
   }
 
@@ -1255,7 +1321,7 @@
         recordFields(def, entry.row, verified) +
         '<div class="zga-record-actions">' + rowOps(def.code, entry.key) + '</div></article>';
     }
-    var columns = detailColumns(def, verified, pageData.items.map(function (entry) { return entry.row; }));
+    var columns = detailColumns(def, verified, getRows(currentKtId, def.code));
     var widths = [106];
     var heads = ['<th scope="col" role="columnheader" class="zga-record-action">记录</th>'];
     columns.forEach(function (key) {
@@ -2554,7 +2620,16 @@
         setFormError(form, "记录已不存在，请刷新后重试");
         return;
       }
-      rows[idx] = Object.assign({}, rows[idx], values, common);
+      var previous = rows[idx];
+      rows[idx] = Object.assign({}, previous, values, common);
+      if (previous.archive_zh) {
+        var translations = Object.assign({}, previous.archive_zh);
+        Object.keys(values).forEach(function (field) {
+          if (JSON.stringify(previous[field]) !== JSON.stringify(values[field])) delete translations[field];
+        });
+        rows[idx].archive_zh = translations;
+        if (!translations.person_name) delete rows[idx].archive_name_zh_basis;
+      }
     } else {
       var inst = getInstitution(currentKtId);
       var record = Object.assign({
