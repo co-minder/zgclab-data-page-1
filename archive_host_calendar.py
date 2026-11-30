@@ -339,3 +339,46 @@ def civilian_main_events(group, approved, existing, public_url):
         seen.add((kid,url))
         yield {"kt_id":kid,**values,"schedule_basis":label,
                "field_source_urls":dict.fromkeys(sorted(values.keys() | {"schedule_basis"}),url)}
+
+def official_cfr_education_webinars(group, queue, approved, existing, public_url):
+    """Project visible publisher dates for education webinars. No session clock is implied."""
+    if not group:
+        return
+    from datetime import datetime, timezone
+    from archive_customer_tables import ORIGINAL_CHANNELS
+    from archive_public_source_additions import evidence_url
+    if (group["schema"] != "public-cfr-education-event-v1" or not queue or queue["target"] != "T20"
+            or not re.fullmatch(r"[a-f0-9]{64}", group["capture_sha256"])):
+        raise ValueError("Webinar records require archived publisher pages and source-table references")
+    seeds = {(row["kt_id"], row["candidate_url"]): row for row in queue["seeds"]}
+    seeded = set()
+    current = {(row["kt_id"], str(row.get("source_url","")).rstrip("/")) for row in existing}
+    required = {"conference_name", "conference_type", "start_date", "location", "source_url"}
+    for row in group["rows"]:
+        kid = row["kt_id"]
+        values, fields, basis = row["values"], row["field_evidence"], row["calendar_basis"]
+        url = public_url(values["source_url"])
+        key = kid, url
+        if (kid not in approved or key not in seeds or key in seeded or row["tab"] != "T15" or not url
+                or not re.fullmatch(r"https://www\.cfr\.org/education/events/[a-z0-9-]+", url)
+                or values.keys() != required or fields.keys() != required):
+            raise ValueError("Webinar must match its archived original-table candidate")
+        receipt = [*fields.values(), basis]
+        if (any(evidence_url(ref) != url for ref in receipt)
+                or len({ref["source_sha256"] for ref in receipt}) != 1):
+            raise ValueError("Webinar content must cite one exact publisher page")
+        time = datetime.fromisoformat(basis["source_literal"])
+        day = values["start_date"]
+        if (datetime.strptime(fields["start_date"]["source_literal"], "%B %d, %Y").date().isoformat() != day
+                or time.tzinfo is None or time.astimezone(timezone.utc).date().isoformat() != day
+                or values["conference_name"] != fields["conference_name"]["source_literal"]
+                or fields["conference_type"]["source_literal"] != "Webinar" or values["conference_type"] != "线上研讨会"
+                or fields["location"]["source_literal"] != "Virtual event" or values["location"] != "线上"
+                or fields["source_url"]["source_literal"] != url):
+            raise ValueError("Webinar fields must match the publisher's visible titles and dates")
+        seeded.add(key)
+        if key not in current:
+            channels = {ORIGINAL_CHANNELS[ref["dataset"]] for ref in seeds[key]["provenance"]}
+            links = dict.fromkeys(sorted(required | {"schedule_basis"}), url)
+            yield {"kt_id": kid, **values, "schedule_basis": "主办方活动页所列公开日期",
+                   "source_channel": "、".join(sorted(channels)), "field_source_urls": links}

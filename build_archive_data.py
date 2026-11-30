@@ -2352,10 +2352,28 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             append_public(published, cells, tab, civilian_main_events(
                 supplement.get("civilian_main_events"), approved_scope, published[tab], public_url
             ))
+            from archive_host_calendar import official_cfr_education_webinars
+            webinars = list(official_cfr_education_webinars(
+                supplement.get("public_cfr_webinars"), supplement.get("t20_original_seed_queue"), approved_scope,
+                published[tab], public_url
+            ))
+            if webinars:
+                append_public(published, cells, tab, webinars)
+                source_extensions.append({"label": "CFR 教育活动官网公开日期和场地", "tab": tab,
+                                          "records": len(webinars),
+                                          "institutions": len({row["kt_id"] for row in webinars})})
+                summary["source_extensions"] = source_extensions
             existing_events = {(row["kt_id"], str(row.get("source_url", "")).rstrip("/"))
                                for row in published[tab]}
             append_public(published, cells, tab, (row for row in named_events
                           if (row["kt_id"], row["source_url"].rstrip("/")) not in existing_events))
+            if organizer_fields := supplement.get("official_organizer_t15_fields"):
+                from archive_organizer_t15_fields import apply_organizer_t15_fields
+                apply_organizer_t15_fields(published[tab], organizer_fields, public_url)
+                source_extensions.append({"label": "主办方活动页明确的主题、日期和类型", "tab": tab,
+                                          "records": len(organizer_fields["rows"]),
+                                          "institutions": len({row["ktid"] for row in organizer_fields["rows"]})})
+                summary["source_extensions"] = source_extensions
         if tab == "T09" and (communications := supplement.get("public_communications")):
             from archive_public_source_additions import institution_public_communications
             basis = digest(f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n".encode())
