@@ -2078,7 +2078,32 @@
       return Number.isInteger((fieldCoverage[route[0]] || {}).original_linked_rows);
     });
     if (extraRoutes.length) {
+      var sourceFields = [
+        ["舆情表", "title_cn、title_en、summary_cn、summary_en、content、content_cn",
+          "url、publish_source、publish_time"],
+        ["线索表", "clue_title、clue_summary、original_content、chinese_trans",
+          "original_url、report_path、publish_subject、publish_time"],
+        ["社媒表", "title、original_content、chinese_translation",
+          "content_url、source_url、attachment_urls、media_urls、account_id、publish_time"]
+      ];
+      var linkedTotal = extraRoutes.reduce(function (sum, route) {
+        return sum + fieldCoverage[route[0]].original_linked_rows;
+      }, 0);
+      var extensionTotal = extraRoutes.reduce(function (sum, route) {
+        return sum + fieldCoverage[route[0]].rows;
+      }, 0);
+      var sourceMap = rsiTable("原始三表字段入口", ["原始表", "用于提取的字段", "追溯及补采字段"],
+        sourceFields.map(function (row) {
+          return rsiRow(esc(row[0]), [esc(row[1]), esc(row[2])]);
+        }));
+      var routeSummary = '<p>新增五表共 <strong>' + rsiNumber(extensionTotal) +
+        '</strong> 条，其中 <strong>' + rsiNumber(linkedTotal) +
+        '</strong> 条关联原始三表，另有 <strong>' + rsiNumber(extensionTotal - linkedTotal) +
+        '</strong> 条来自专项原件来源。</p>';
+      var sourceRules = '<p>三张原始表统一按机构编号（kt_id）归档。先通过标题和正文识别事项类型，再按原文链接回采财报、授予记录、出版页或议程。发现时间、采集时间及发帖时间各自保留，业务日期按材料披露填写。财务和资助金额沿用原件的币种、期间及口径。</p>' +
+        '<p>当前构建可自动读取已提取的批次并生成五张子表。新单位从原始记录自动识别候选、回采原件与提取字段的覆盖，仍按来源类型逐步验证。</p>';
       html += rsiSection("rsi-original-five-design", "原始三表如何生成新增五表",
+        routeSummary + sourceMap + sourceRules +
         rsiTable("新增五表的取数规则", ["交付表", "三表入口与记录单位", "加工字段", "原件补采", "三表关联记录", "合计入表", "已使用的原始表"],
           extraRoutes.map(function (route) {
             var counts = fieldCoverage[route[0]];
