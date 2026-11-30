@@ -1945,6 +1945,15 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             published["T10"], (json.loads(line) for line in authenticated_file(root, delivery_checksums, proxy_file).splitlines()),
             proxy_fields["rows"],
         )
+    from archive_public_source_additions import fill_existing_proxy_fields, historical_proxy_ownership
+    if proxy_ownership := supplement.get("current_proxy_first_fills"):
+        old = baseline_rows(baseline / ("T10_" + FILES["T10"] + ".js"), "T10")
+        shared = [row for row in old if row["kt_id"] not in approved_scope]
+        basis = f"window.ZGCLAB_INST_T10 = {literal(shared + published['T10'])};\n"
+        fill_existing_proxy_fields(published["T10"],proxy_ownership,approved_scope,digest(basis.encode()),public_url)
+    append_public(published, cells, "T10", historical_proxy_ownership(
+        supplement.get("historical_proxy_ownership"), approved_scope, published["T10"], public_url
+    ))
     historical_trademark_profiles(
         supplement.get("historical_trademark_profiles"), approved_scope, published["T01"],
         json.loads((root / "delivery.json").read_bytes())["files"]["accepted.json"]
@@ -1995,6 +2004,8 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("scholarly_rss", "学术成果库订阅与作品原件", "T19", "rows"),
         ("warn", "加州雇主变动公告", "T17", "rows"),
         ("omb_historical_aggregates", "OMB 公共预算数据库历史实际汇总", "T17", "rows"),
+        ("historical_proxy_ownership", "官方历史委托书机构持股表", "T10", "rows"),
+        ("institutional_academic_sites", "大学官网教学分校和合作教学点", "T12", "rows"),
         ("federal_subgrants", "联邦转拨资助披露", "T11", "rows"),
         ("federal_subgrants", "联邦一级转拨申报明细", "T18", "rows"),
         ("ies_awards", "教育科学研究所项目库", "T11", "rows"),
@@ -2222,6 +2233,15 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
                 supplement.get("irs_endowment_totals"), approved_scope, published[tab]
             ))
             fill_audited_endowment_notes(published[tab], supplement.get("audited_endowment_notes"), approved_scope)
+        if tab == "T12" and gleif:
+            basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
+            fill_gleif_relationships(published[tab], gleif, digest(basis.encode()))
+        if tab == "T12" and (academic_sites := supplement.get("institutional_academic_sites")):
+            from archive_public_source_additions import institutional_academic_sites
+            basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
+            append_public(published,cells,tab,institutional_academic_sites(
+                academic_sites, approved_scope, published[tab], digest(basis.encode()), public_url
+            ))
         shown = Counter(row["kt_id"] for row in published[tab])
         for kid in sorted(approved_scope):
             cell = cells[f"{kid}/{tab}"]
@@ -2231,9 +2251,6 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
                     cell["status"] = "filled_with_open_fields"
             summary["institutions"].setdefault(kid, {})[tab] = panel(cell, shown[kid])
             visible_tabs[kid] += int(shown[kid] > 0)
-        if tab == "T12" and gleif:
-            basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
-            fill_gleif_relationships(published[tab], gleif, digest(basis.encode()))
         if tab == "T08" and retained_recruitment:
             basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
             fill_retained_recruitment(published[tab], retained_recruitment, digest(basis.encode()))

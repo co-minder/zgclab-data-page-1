@@ -1106,3 +1106,93 @@ def announced_education_partnerships(group, approved, existing, public_url):
             raise ValueError("Partnership must bind both organizations to its distinct published announcement")
         seen.add(key)
         yield {"kt_id":kid, **values, "field_source_urls":dict.fromkeys(sorted(required),url)}
+
+
+def historical_proxy_ownership(group, approved, existing, public_url):
+    if not group:
+        return
+    if (group["schema"] != "official_historical_proxy_projection/v1"
+            or not re.fullmatch(r"[a-f0-9]{64}",group["capture_sha256"])):
+        raise ValueError("Historical proxy tables require the official venue and capture")
+    required = {"shareholder_name","reported_share_count","reported_share_class",
+                "shareholding_ratio","proxy_ownership_table_day","source_url"}
+
+    def identity(kid, name, day):
+        return kid, re.sub(r"\W+", "", name.casefold()), day
+
+    seen = {identity(r["kt_id"],r["shareholder_name"],r.get("proxy_ownership_table_day") or r.get("ownership_structure_as_of"))
+            for r in existing}
+    for item in group["rows"]:
+        kid, values, refs = int(item["kt_id"]), item["values"], item["field_evidence"]
+        if kid not in approved:
+            continue
+        url = public_url(values["source_url"])
+        amount, ratio, day = (values[k] for k in ("reported_share_count","shareholding_ratio","proxy_ownership_table_day"))
+        key = identity(kid,values["shareholder_name"],day)
+        if (item["tab"] != "T10" or values.keys() != required or refs.keys() != required or not url or key in seen
+                or values["reported_share_class"].casefold() != "common stock"
+                or type(amount) is not int or amount <= 0 or not re.fullmatch(r"\d+(?:\.\d+)?%",ratio)
+                or not 0 < Decimal(ratio[:-1]) <= 100 or date.fromisoformat(day).isoformat() != day
+                or any(evidence_url(ref) != url for ref in refs.values())):
+            raise ValueError("Historical proxy must bind corporate owner, class, quantity and dated table")
+        seen.add(key)
+        yield {"kt_id":kid, **values, "shareholding": f"{amount:,} 股普通股（{ratio}）",
+               "field_source_urls":dict.fromkeys(sorted(required | {"shareholding"}),url)}
+
+
+def institutional_academic_sites(group, approved, existing, baseline_sha, public_url):
+    if not group:
+        return
+    if (group["schema"] != "zgclab.t12-academic-branch-evidence.v1" or group["baseline_sha256"] != baseline_sha
+            or not re.fullmatch(r"[a-f0-9]{64}",group["capture_sha256"])):
+        raise ValueError("Academic sites require the official directory and the original archive snapshot")
+    required = {"entity_name","country","control_basis","business_description","source_url"}
+    labels = {"教学分校（合同安排）":"contractual_academic_campus",
+              "校外教学点（合作办学）":"partner_teaching_site"}
+    directory = public_url(group["official_website"])
+    seen = {(r["kt_id"],r["entity_name"].casefold()) for r in existing}
+    for item in group["rows"]:
+        kid, values, refs = (item[k] for k in ("kt_id","values","field_evidence"))
+        if kid not in approved:
+            continue
+        url = public_url(values["source_url"])
+        key = kid, values["entity_name"].casefold()
+        links = {k:[evidence_url(x) for x in refs[k]] if isinstance(refs[k],list) else [evidence_url(refs[k])]
+                 for k in sorted(required - {"source_url"})}
+        if (item["tab"] != "T12" or not url or not directory or values.keys()!=required
+                or item["relation_scope"]!="academic_operations_only" or key in seen
+                or values["control_basis"] not in labels or not item["named_contractual_partner"]
+                or links["entity_name"] != [url] or links["country"] != [url]
+                or any((urlsplit(ref).hostname or "").removeprefix("www.") != (urlsplit(directory).hostname or "").removeprefix("www.") for field in links.values() for ref in field)
+                or len(set(links["control_basis"])) < 2):
+            raise ValueError("Academic sites need an explicit teaching relationship and original official corroboration")
+        seen.add(key)
+        yield {"kt_id":kid, **values, "control_basis":labels[values["control_basis"]],
+               "field_source_urls":{key:refs[-1] for key,refs in links.items()}}
+
+
+def fill_existing_proxy_fields(rows, group, approved, baseline_sha, public_url):
+    if not group:
+        return
+    if (group["schema"] != "official_existing_proxy_field_first_fill/v1"
+            or group["baseline_sha256"] != baseline_sha
+            or not re.fullmatch(r"[a-f0-9]{64}",group["capture_sha256"])):
+        raise ValueError("Existing share fields require their archived source table")
+    required = {"reported_share_count", "reported_share_class", "proxy_ownership_table_day"}
+    for item in group["rows"]:
+        kid = int(item["kt_id"])
+        if kid not in approved:
+            continue
+        target, values, refs = (item[k] for k in ("target","values","field_evidence"))
+        url = public_url(target["source_url"])
+        identity = ("shareholder_name","shareholding_ratio","source_url")
+        (row,) = (r for r in rows if r["kt_id"]==kid and all(r.get(k)==target[k] for k in identity))
+        count, security, day = (values[k] for k in ("reported_share_count","reported_share_class","proxy_ownership_table_day"))
+        if (item["tab"] != "T10" or int(target["kt_id"]) != kid or not url
+                or values.keys()!=required or refs.keys()!=required or any(row.get(k) for k in values)
+                or type(count) is not int or count <= 0 or security.casefold() != "common stock"
+                or date.fromisoformat(day).isoformat() != day
+                or any(evidence_url(ref) != url or ref["source_sha256"] != group["source_sha256"] for ref in refs.values())):
+            raise ValueError("Existing holdings may only use exact empty fields from their own proxy statement")
+        row.update(values)
+        row.setdefault("field_source_urls", {}).update(dict.fromkeys(sorted(required),url))

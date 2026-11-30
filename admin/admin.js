@@ -198,7 +198,7 @@
         f("entity_name", "机构名称", "text", { width: 180 }),
         f("control_basis", "关系依据", "select", {
           width: 130,
-          options: ["explicit_control", "direct_control", "indirect_control", "subsidiary", "ultimate_parent_undertaking", "direct_consolidation", "ultimate_consolidation", "historical_accounting_consolidation", "historical_direct_control_disclosure"],
+          options: ["explicit_control", "direct_control", "indirect_control", "subsidiary", "ultimate_parent_undertaking", "direct_consolidation", "ultimate_consolidation", "historical_accounting_consolidation", "historical_direct_control_disclosure", "contractual_academic_campus", "partner_teaching_site"],
           valueLabels: {
             explicit_control: "明示控制",
             direct_control: "申报直接控制",
@@ -208,7 +208,9 @@
             direct_consolidation: "直接会计并表",
             ultimate_consolidation: "最终会计并表",
             historical_accounting_consolidation: "历史会计并表",
-            historical_direct_control_disclosure: "历史直接控制（申报期）"
+            historical_direct_control_disclosure: "历史直接控制（申报期）",
+            contractual_academic_campus: "教学分校（合同安排）",
+            partner_teaching_site: "校外教学点（合作办学）"
           }
         }),
         f("intermediate_controller", "中间控制者", "text", { width: 160 }),
