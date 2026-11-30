@@ -2023,6 +2023,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("historical_proxy_ownership", "官方历史委托书机构持股表", "T10", "rows"),
         ("issuer_named_investors", "企业公告和投资方组合披露", "T10", "rows"),
         ("authority_agreements", "监管机关最终命令与行政和解", "T05", "rows"),
+        ("trade_notice_digests", "官方贸易简报所载行政公告", "T05", "rows"),
         ("institutional_academic_sites", "大学官网教学分校和合作教学点", "T12", "rows"),
         ("federal_subgrants", "联邦转拨资助披露", "T11", "rows"),
         ("federal_subgrants", "联邦一级转拨申报明细", "T18", "rows"),
@@ -2343,6 +2344,11 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             from archive_public_source_additions import authority_agreements
             append_public(published, cells, tab, authority_agreements(
                 agreements, approved_scope, published[tab], public_url, display_value
+            ))
+        if tab == "T05" and (trade_digest := supplement.get("trade_notice_digests")):
+            from archive_public_source_additions import trade_notice_digest
+            append_public(published, cells, tab, trade_notice_digest(
+                trade_digest, approved_scope, published[tab], public_url, display_value
             ))
         shown = Counter(row["kt_id"] for row in published[tab])
         for kid in sorted(approved_scope):

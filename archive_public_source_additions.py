@@ -1602,3 +1602,37 @@ def authority_agreements(group, approved, existing, public_url, display_value):
                "source_url": order, "source_urls": [order, notice],
                "field_source_urls": {"risk_point": order,
                                      "risk_desc": f"{order}#page={refs['conditions']['physical_page']}"}}
+
+
+def trade_notice_digest(group, scope, previous, public_url, display_value):
+    """Project historical notices attributed to their issuer by the official digest author."""
+    if group["schema"] != "official_trade_notice_digest/v1":
+        raise ValueError("Invalid official trade digest schema")
+    seen = {(row["kt_id"], row.get("source_url")) for row in previous}
+    for case in group["rows"]:
+        kid = case["kt_id"]
+        document = case["source_url"]
+        issuer = case["issuer_original"]
+        day = case["announcement_date"]
+        page_number = case["physical_page"]
+        if (case["tab"] != "T05" or type(kid) is not int or kid not in scope
+                or not case["institution_legal_name"]
+                or not re.fullmatch(r"https://www\.jetro\.go\.jp/form5/pub/pcb/nl[0-9]{4}/files/nl[0-9]{4}\.pdf", document)
+                or not re.fullmatch(r"https://www\.mofcom\.gov\.cn/zwgk/zcfb/art/[0-9]{4}/art_[a-f0-9]{32}\.html", issuer)
+                or public_url(document) != document or public_url(issuer) != issuer
+                or not re.fullmatch(r"[a-f0-9]{64}", case["source_sha256"])
+                or type(page_number) is not int or page_number <= 0
+                or date.fromisoformat(day).isoformat() != day
+                or any(not isinstance(case[key], str) or display_value(case[key]) != case[key]
+                       for key in ("risk_point", "risk_desc"))):
+            raise ValueError("Trade notice requires an approved identity and exact official date and source")
+        page = f"{document}#page={page_number}"
+        if (kid, page) in seen:
+            raise ValueError("Duplicate trade notice evidence")
+        seen.add((kid, page))
+        yield {
+            "kt_id": kid, "risk_point": case["risk_point"], "risk_desc": case["risk_desc"],
+            "source_url": page, "source_urls": [page, issuer],
+            "field_source_urls": {"risk_point": issuer, "risk_desc": page, "source_document_dates": issuer},
+            "source_document_dates": [{"kind": "regulatory_order_public_notice_date", "day": day, "url": issuer}],
+        }
