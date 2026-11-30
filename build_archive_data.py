@@ -2488,6 +2488,13 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             source_extensions.append({"label": "纽约州上诉判决原文与公开镜像", "tab": tab,
                                       "records": len(rows), "institutions": len({row["kt_id"] for row in rows})})
             summary["source_extensions"] = source_extensions
+        if tab == "T03" and (settlements := supplement.get("public_receivership_settlements")):
+            from archive_receivership_settlements import receivership_settlements
+            rows = receivership_settlements(settlements, approved_scope, published[tab], public_url, display_value)
+            append_public(published, cells, tab, rows)
+            source_extensions.append({"label": "法院收录的接管和解报告", "tab": tab,
+                                      "records": len(rows), "institutions": len({row["kt_id"] for row in rows})})
+            summary["source_extensions"] = source_extensions
         if tab == "T05" and (agreements := supplement.get("authority_agreements")):
             from archive_public_source_additions import authority_agreements
             append_public(published, cells, tab, authority_agreements(
@@ -2558,13 +2565,18 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
                                       "records": len(education_terms["rows"]),
                                       "institutions": len({row["kt_id"] for row in education_terms["rows"]})})
             summary["source_extensions"] = source_extensions
-        if tab == "T14" and (arrangements := supplement.get("official_archived_education_arrangements")):
+        if tab == "T14":
             from archive_education_history import education_history_rows
-            rows = education_history_rows(arrangements, tab, approved_scope, published[tab], public_url)
-            append_public(published, cells, tab, rows)
-            source_extensions.append({"label": "合作双方公布的协议与历史项目", "tab": tab,
-                                      "records": len(rows), "institutions": len({row["kt_id"] for row in rows})})
-            summary["source_extensions"] = source_extensions
+            for key, label in (
+                ("official_archived_education_arrangements", "合作双方公布的协议与历史项目"),
+                ("official_university_agreement_archive", "校方国际合作协议原件"),
+            ):
+                if arrangements := supplement.get(key):
+                    rows = education_history_rows(arrangements, tab, approved_scope, published[tab], public_url)
+                    append_public(published, cells, tab, rows)
+                    source_extensions.append({"label": label, "tab": tab,
+                                              "records": len(rows), "institutions": len({row["kt_id"] for row in rows})})
+                    summary["source_extensions"] = source_extensions
         if tab == "T14" and (shared_education := supplement.get("official_shared_education_cooperation")):
             from archive_shared_education_cooperation import official_shared_education_rows
             shared_rows = official_shared_education_rows(shared_education, approved_scope, published[tab], public_url)

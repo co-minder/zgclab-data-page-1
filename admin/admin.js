@@ -1071,6 +1071,7 @@
     article_publication_date: "原文发布日期",
     report_document_date: "报告所载日期",
     source_document_date: "文档所载日期",
+    court_filing_date: "法院材料收件日",
     records_schedule_case_closure_date: "档案处置案件结案日",
     report_publication_date: "报告发布日期",
     announced_public_briefing_date: "发布会日期",

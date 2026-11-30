@@ -7,11 +7,11 @@ SCHEMA = 'zgclab.official_archived_education_arrangements.v1'
 CHANNEL = '机构公开合作档案'
 ALLOWED = {
     1001210: {'www.brookings.edu': ('/centers/', '/events/', '/news/')},
-    1002550: {'kb.astate.edu': ('/attachments/',),
+    1002550: {'kb.astate.edu': ('/attachments/', '/books/international-agreements/page/'),
               'www.astate.edu': ('/admissions-and-aid/undergraduate-admissions/transfer-partnerships-with-other-institutions/',)},
 }
 FIELDS = {
-    'T14': {'party_a', 'party_b', 'cooperation_status', 'project_name', 'project_period', 'source_url'},
+    'T14': {'party_a', 'party_b', 'cooperation_status', 'project_name', 'source_url'},
     'T16': {'entity', 'event_type', 'event_title', 'source_url'},
 }
 
@@ -36,6 +36,8 @@ def education_history_rows(group, tab, approved, existing, public_url):
         sources = record['source_urls']
         url = values['source_url']
         required = FIELDS[tab]
+        if tab == 'T14' and 'project_period' in values:
+            required = required | {'project_period'}
         if tab == 'T16':
             date_field, = values.keys() & {'event_date', 'announcement_date'}
             day = values[date_field]
@@ -59,10 +61,10 @@ def education_history_rows(group, tab, approved, existing, public_url):
             continue
         known.add(key)
         links = {k: evidence[k]['source_url'] for k in values}
-        if tab == 'T14':
+        if tab == 'T14' and 'project_period' in values:
             values['time_period'] = values.pop('project_period')
             links['time_period'] = links.pop('project_period')
-        else:
+        elif tab == 'T16':
             values['source_channel'] = CHANNEL
         result.append({'kt_id': kid, **values, 'source_urls': sources, 'field_source_urls': links})
     return result
