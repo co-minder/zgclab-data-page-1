@@ -2340,6 +2340,13 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             append_public(published, cells, tab, civil_dispositions(
                 civil, tab, approved_scope, published[tab], public_url, display_value
             ))
+        if tab == "T03" and (reviews := supplement.get("gao_procurement_reviews")):
+            from archive_public_source_additions import gao_procurement_reviews
+            rows = list(gao_procurement_reviews(reviews, approved_scope, published[tab], public_url, display_value))
+            append_public(published, cells, tab, rows)
+            source_extensions.append({"label": "美国政府问责局采购审查和异议决定", "tab": tab,
+                                      "records": len(rows), "institutions": len({row["kt_id"] for row in rows})})
+            summary["source_extensions"] = source_extensions
         if tab == "T05" and (agreements := supplement.get("authority_agreements")):
             from archive_public_source_additions import authority_agreements
             append_public(published, cells, tab, authority_agreements(
@@ -2350,6 +2357,13 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             append_public(published, cells, tab, trade_notice_digest(
                 trade_digest, approved_scope, published[tab], public_url, display_value
             ))
+        if tab == "T04" and (recordkeeping := supplement.get("official_t04_records_governance")):
+            from archive_records_governance_findings import records_governance_findings
+            rows = records_governance_findings(recordkeeping, approved_scope, published[tab], public_url, display_value)
+            append_public(published, cells, tab, rows)
+            source_extensions.append({"label": "监管和档案机构的记录保存文书", "tab": tab,
+                                      "records": len(rows), "institutions": len({row["kt_id"] for row in rows})})
+            summary["source_extensions"] = source_extensions
         shown = Counter(row["kt_id"] for row in published[tab])
         for kid in sorted(approved_scope):
             cell = cells[f"{kid}/{tab}"]

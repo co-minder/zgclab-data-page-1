@@ -1355,40 +1355,43 @@ CIVIL_FIELDS = {
 }
 
 
-def civil_pdf_link(ref, public_url):
+def official_disposition_pdf_link(ref, public_url, paths):
     url = ref["source_url"]
     page = ref["physical_page"]
     quote = ref["quote"]
     parts = urlsplit(url)
-    prefix = CIVIL_PDF_PATHS.get(parts.hostname)
+    prefix = paths.get(parts.hostname)
     if (set(ref) != {"source_url", "source_sha256", "physical_page", "locator_type", "quote"}
             or public_url(url) != url or parts.scheme != "https" or parts.netloc != parts.hostname
             or not prefix or not parts.path.startswith(prefix) or not parts.path.endswith(".pdf")
             or parts.query or parts.fragment or ref["locator_type"] != "pdf_page" or type(page) is not int
             or page < 1 or not re.fullmatch(r"[a-f0-9]{64}", ref["source_sha256"])
             or not isinstance(quote, str) or not 0 < len(quote.strip()) <= 500):
-        raise ValueError("Civil disposition requires a locatable official PDF")
+        raise ValueError("Disposition requires a locatable official PDF")
     return f"{url}#page={page}"
 
 
-def civil_dispositions(packets, tab, approved, existing, public_url, display_value):
-    """Project sealed official civil settlement evidence into institutional archive fields."""
+def official_disposition_rows(packets, tab, approved, existing, public_url, display_value, *, schema, paths):
+    """Project field citations for one sealed official disposition family."""
     fields = CIVIL_FIELDS[tab]
     seen = {(row["kt_id"], row.get("risk_point")) for row in existing}
     seen_sources = {(row["kt_id"], row.get("source_url")) for row in existing}
     for packet in packets:
         if (set(packet) != {"schema", "status", "case", "evidence", "candidate_rows"}
-                or packet["schema"] != "zgclab.civil-docket-candidate-review.v1"
+                or packet["schema"] != schema
                 or packet["status"] != "candidate_only"):
-            raise ValueError("Unsupported civil disposition proof")
+            raise ValueError("Unsupported disposition proof")
         kid = packet["case"]["ktid"]
         rows = packet["candidate_rows"]
         if (type(kid) is not int or kid not in approved or not packet["case"].get("subject_legal_name")
                 or not packet["case"].get("counterparty_legal_name") or not rows
                 or len(rows) != len({row["tab"] for row in rows})
                 or any(row["tab"] not in CIVIL_FIELDS or row["ktid"] != kid for row in rows)):
-            raise ValueError("Civil disposition must match the approved institution and archive tabs")
-        evidence = {key: civil_pdf_link(ref, public_url) for key, ref in packet["evidence"].items()}
+            raise ValueError("Disposition must match the approved institution and archive tabs")
+        evidence = {
+            key: official_disposition_pdf_link(ref, public_url, paths)
+            for key, ref in packet["evidence"].items()
+        }
         for row in rows:
             if row["tab"] != tab:
                 continue
@@ -1402,15 +1405,42 @@ def civil_dispositions(packets, tab, approved, existing, public_url, display_val
                     or not isinstance(urls, list) or not urls or urls[0] != source
                     or len(urls) != len(set(urls)) or not set(urls) <= set(evidence.values())
                     or any(not isinstance(keys, list) or not keys or not set(keys) <= evidence.keys() for keys in refs.values())):
-                raise ValueError("Civil disposition contains unsupported fields or sources")
+                raise ValueError("Disposition contains unsupported fields or sources")
             links = {key: list(dict.fromkeys(evidence[ref] for ref in keys)) for key, keys in refs.items()}
             if (set(urls) != {link for refs in links.values() for link in refs}
                     or (kid, values["risk_point"]) in seen or (kid, source) in seen_sources):
-                raise ValueError("Civil disposition evidence is missing or would duplicate an existing record")
+                raise ValueError("Disposition evidence is missing or would duplicate an existing record")
             seen.add((kid, values["risk_point"]))
             seen_sources.add((kid, source))
             primary_links = {field: urls[0] for field, urls in links.items()}
             yield {**values, "kt_id": kid, "field_source_urls": primary_links}
+
+
+def civil_dispositions(packets, tab, approved, existing, public_url, display_value):
+    return official_disposition_rows(
+        packets, tab, approved, existing, public_url, display_value,
+        schema="zgclab.civil-docket-candidate-review.v1", paths=CIVIL_PDF_PATHS,
+    )
+
+
+def gao_procurement_reviews(packets, approved, existing, public_url, display_value):
+    """Publish the adverse effect on the named bidder or contractor."""
+    for packet in packets:
+        case = packet["case"]
+        primary_case = case["case_id"].split("; ", 1)[0]
+        expected_path = f"/content/pkg/GAOREPORTS-{primary_case}/pdf/GAOREPORTS-{primary_case}.pdf"
+        if (not re.fullmatch(r"(?:GAO-[0-9]+-[0-9]+|B-[0-9]+)", primary_case)
+                or case["institution_role"] not in {"affected prime contractor", "affected bidder and protester"}
+                or not case["finding_actor"] or case["finding_actor"] == case["subject_legal_name"]
+                or not case["effect"] or not packet["candidate_rows"]
+                or any(row["tab"] != "T03" for row in packet["candidate_rows"])
+                or any(urlsplit(ref["source_url"]).path != expected_path for ref in packet["evidence"].values())):
+            raise ValueError("GAO review must identify the affected institution and its own decision")
+    return official_disposition_rows(
+        packets, "T03", approved, existing, public_url, display_value,
+        schema="zgclab.gao-procurement-review.v1",
+        paths={"www.govinfo.gov": "/content/pkg/GAOREPORTS-"},
+    )
 
 
 UK_FTS_PACKAGE = "https://www.find-tender.service.gov.uk/api/1.0/"
