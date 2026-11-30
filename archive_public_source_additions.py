@@ -1567,3 +1567,38 @@ def uk_procurement_contracts(group, approved, existing):
         links["funding_amount_basis"] = source
         yield {**output, "kt_id": kid, "field_source_urls": links,
                "source_urls": list(dict.fromkeys(links.values()))}
+
+
+def authority_agreements(group, approved, existing, public_url, display_value):
+    """Keep concluded administrative agreements distinct from their underlying allegations."""
+    if group["schema"] != "official_administrative_agreement/v1":
+        raise ValueError("Invalid administrative agreement source")
+    existing_keys = {(row["kt_id"], row.get("source_url")) for row in existing}
+    for record in group["rows"]:
+        kid, values, refs = record["kt_id"], record["values"], record["evidence"]
+        if (type(kid) is not int or kid not in approved or record["tab"] != "T05"
+                or not record["legal_name"] or set(refs) != {"order", "conditions", "agreement", "scope"}
+                or set(values) != {"risk_point", "risk_desc", "source_url", "public_notice_url"}
+                or any(not isinstance(values[key], str) or display_value(values[key]) != values[key]
+                       for key in ("risk_point", "risk_desc"))):
+            raise ValueError("Administrative agreement falls outside the archive field scope")
+        for ref in refs.values():
+            if (not re.fullmatch(r"https://www\.pmddtc\.state\.gov/sys_attachment\.do\?sys_id=[a-f0-9]{32}",
+                                 ref["source_url"])
+                    or public_url(ref["source_url"]) != ref["source_url"]
+                    or not re.fullmatch(r"[a-f0-9]{64}", ref["source_sha256"])
+                    or type(ref["physical_page"]) is not int or ref["physical_page"] < 1
+                    or not ref["anchors"]):
+                raise ValueError("Administrative agreement requires locatable Department of State originals")
+        order = values["source_url"]
+        notice = values["public_notice_url"]
+        if (refs["order"]["source_url"] != order or refs["conditions"]["source_url"] != order
+                or record["legal_name"] not in refs["order"]["anchors"]
+                or not re.fullmatch(r"https://2021-2025\.state\.gov/[a-z0-9-]+/", notice)
+                or public_url(notice) != notice or (kid, order) in existing_keys):
+            raise ValueError("Administrative agreement source is duplicated or differs from its binding")
+        existing_keys.add((kid, order))
+        yield {"kt_id": kid, "risk_point": values["risk_point"], "risk_desc": values["risk_desc"],
+               "source_url": order, "source_urls": [order, notice],
+               "field_source_urls": {"risk_point": order,
+                                     "risk_desc": f"{order}#page={refs['conditions']['physical_page']}"}}
