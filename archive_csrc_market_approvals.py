@@ -91,7 +91,7 @@ def csrc_approvals(group, approved, existing=(), *, tab):
         }
         if old_ratio:
             fields["csrc_preapproval_direct_ratio"]=old_ratio
-        field_sources = dict.fromkeys(fields.keys()-{"kt_id"},doc)
+        field_sources = dict.fromkeys(sorted(fields.keys()-{"kt_id"}),doc)
         field_sources.update(dict.fromkeys({"filing_holder","filing_stake_percent","filing_stake_basis"},holder_url))
         if old_ratio:
             field_sources["csrc_preapproval_direct_ratio"]=holder_url

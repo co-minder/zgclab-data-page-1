@@ -2507,6 +2507,13 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             source_extensions.append({"label": "联邦审计清算所公开财务审计报告", "tab": tab,
                                       "records": len(rows), "institutions": len({row["kt_id"] for row in rows})})
             summary["source_extensions"] = source_extensions
+        if tab == "T04" and (corrections := supplement.get("publication_data_corrections")):
+            from archive_publication_data_corrections import publication_data_corrections
+            rows = publication_data_corrections(corrections, approved_scope, published[tab], public_url, display_value)
+            append_public(published, cells, tab, rows)
+            source_extensions.append({"label": "机构官网公开数据更正", "tab": tab,
+                                      "records": len(rows), "institutions": len({row["kt_id"] for row in rows})})
+            summary["source_extensions"] = source_extensions
         if tab == "T04" and (recordkeeping := supplement.get("official_t04_records_governance")):
             from archive_records_governance_findings import records_governance_findings
             rows = records_governance_findings(recordkeeping, approved_scope, published[tab], public_url, display_value)
@@ -2551,6 +2558,13 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
                                       "records": len(education_terms["rows"]),
                                       "institutions": len({row["kt_id"] for row in education_terms["rows"]})})
             summary["source_extensions"] = source_extensions
+        if tab == "T14" and (arrangements := supplement.get("official_archived_education_arrangements")):
+            from archive_education_history import education_history_rows
+            rows = education_history_rows(arrangements, tab, approved_scope, published[tab], public_url)
+            append_public(published, cells, tab, rows)
+            source_extensions.append({"label": "合作双方公布的协议与历史项目", "tab": tab,
+                                      "records": len(rows), "institutions": len({row["kt_id"] for row in rows})})
+            summary["source_extensions"] = source_extensions
         if tab == "T14" and (shared_education := supplement.get("official_shared_education_cooperation")):
             from archive_shared_education_cooperation import official_shared_education_rows
             shared_rows = official_shared_education_rows(shared_education, approved_scope, published[tab], public_url)
@@ -2566,6 +2580,13 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             source_extensions.append({"label": "基金发行人季度事实表的资产和费用率", "tab": tab,
                                       "records": filled,
                                       "institutions": len({row["kt_id"] for row in metrics["rows"]})})
+            summary["source_extensions"] = source_extensions
+        if tab == "T08" and (requisitions := supplement.get("ibm_requisition_fields")):
+            from archive_ibm_requisition_fields import fill_ibm_requisition_fields
+            filled = fill_ibm_requisition_fields(published[tab], requisitions, public_url)
+            source_extensions.append({"label": "雇主原件列明的招募类别及编号", "tab": tab,
+                                      "records": filled,
+                                      "institutions": len({row["match"]["kt_id"] for row in requisitions["rows"]})})
             summary["source_extensions"] = source_extensions
         if tab == "T08" and (employer_categories := supplement.get("t08_employer_categories")):
             from archive_t08_employer_categories import fill_t08_employer_categories
@@ -2703,6 +2724,12 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
                                                  "status": "filled" if n else "collection_gap", "missing": [], "partial": []}
             visible_tabs[kid] += int(n > 0)
         files[f"{tab}_{name}.js"] = f"window.ZGCLAB_INST_{tab} = {literal(rows)};\n"
+    education_changes = [r for r in extra["T16"] if r.get("source_channel") == "机构公开合作档案"]
+    if education_changes:
+        source_extensions.append({"label": "机构公开教育合作沿革", "tab": "T16",
+                                  "records": len(education_changes),
+                                  "institutions": len({row["kt_id"] for row in education_changes})})
+        summary["source_extensions"] = source_extensions
     summary["additional_tables"] = {tab: len(rows) for tab, rows in extra.items()}
     if contract_runs := supplement.get("uk_contract_pipeline_progress"):
         from archive_customer_tables import uk_contract_pipeline_progress

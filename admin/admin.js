@@ -989,6 +989,7 @@
   };
 
   var T08_PROGRAM_FIELDS = {
+    requisition_reference: f("requisition_reference", "招聘编号", "text", {width: 130}),
     employment_status: f("employment_status", "用工及工时", "text", {width: 165}),
     employment_category: f("employment_category", "聘用类别", "text", {width: 120}),
     posted_pay: f("posted_pay", "公告所列薪酬", "text", {width: 145}),
@@ -1065,6 +1066,7 @@
   };
 
   var RISK_DATE_LABELS = {
+    article_publication_date: "原文发布日期",
     report_document_date: "报告所载日期",
     source_document_date: "文档所载日期",
     records_schedule_case_closure_date: "档案处置案件结案日",

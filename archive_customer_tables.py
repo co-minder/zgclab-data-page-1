@@ -313,6 +313,14 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental, *
         (supplemental or {}).get("official_catalog_quarter_facts"), scope, tables["T17"].values(), public_url
     ):
         add("T17", kid, url, ("official_catalog_quarter", *key), **values)
+    from archive_education_history import education_history_rows
+    for row in education_history_rows(
+        (supplemental or {}).get("official_archived_education_arrangements"), "T16", scope,
+        tables["T16"].values(), public_url,
+    ):
+        details = dict(row)
+        kid, source = details.pop("kt_id"), details.pop("source_url")
+        add("T16", kid, source, ("education_history", source), **details)
     for index, row in enumerate(funding_details):
         details = dict(row)
         kid, source = details.pop("kt_id"), details.pop("source_url")
