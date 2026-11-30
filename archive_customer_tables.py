@@ -219,10 +219,13 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental, *
             raise ValueError("Agenda fields must reflect explicitly scheduled session times")
         add("T20", row["kt_id"], d["source_url"], tuple(values.values()), **values,
             time_basis="主办方原定议程", source_channel="、".join(channels))
+    from archive_csrc_market_approvals import csrc_approvals
     from archive_sec_annual import sec_annual_metrics
     from archive_source_catalogs import audited_metrics, governance_events, irs_form990_metrics, legal_registration_events, repository_outputs
     details = (("T16", governance_events((supplemental or {}).get("issuer_governance", {}))),
                ("T16", legal_registration_events((supplemental or {}).get("public_legal_registrations"), public_url)),
+               ("T16", csrc_approvals((supplemental or {}).get("csrc_financial_market_approvals"), scope,
+                                      tables["T16"].values(), tab="T16")),
                ("T17", audited_metrics((supplemental or {}).get("audited_financials", {}), tables["T17"].values())),
                ("T19", repository_outputs((supplemental or {}).get("repository_catalog"), tables["T19"].values(), RESTRICTED)))
     for tab, rows in details:
@@ -305,6 +308,11 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental, *
         key = tuple(str(d.get(field, "")).rstrip("/") for field in ("metric", "period_end", "period_kind"))
         values.update(reconciled_quarter_evidence(d, row["field_evidence"].get("unit"), public_url))
         add("T17", row["kt_id"], source, key, source_channel="、".join(channels), **values)
+    from archive_t17_catalog_facts import official_catalog_quarter_facts
+    for kid, url, key, values in official_catalog_quarter_facts(
+        (supplemental or {}).get("official_catalog_quarter_facts"), scope, tables["T17"].values(), public_url
+    ):
+        add("T17", kid, url, ("official_catalog_quarter", *key), **values)
     for index, row in enumerate(funding_details):
         details = dict(row)
         kid, source = details.pop("kt_id"), details.pop("source_url")

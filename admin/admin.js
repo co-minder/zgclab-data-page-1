@@ -892,6 +892,7 @@
   };
 
   var T16_GOVERNANCE_FIELDS = {
+    csrc_approval_number: f("csrc_approval_number", "证监会批复文号", "text", {width: 165}),
     registry_document_number: f("registry_document_number", "登记文件编号", "text", {width: 165}),
     governance_filed_day: f("governance_filed_day", "申报日期", "date", {width: 115}),
     governance_report_day: f("governance_report_day", "申报文件报告日期", "date", {width: 155}),
@@ -900,6 +901,7 @@
   };
 
   var T17_AUDIT_FIELDS = {
+    financial_currency_basis: f("financial_currency_basis", "币种来源", "text", {width: 190}),
     fiscal_currency_basis: f("fiscal_currency_basis", "币种对账依据", "text", {width: 240}),
     financing_measure_basis: f("financing_measure_basis", "融资指标口径", "text", {width: 220}),
     budget_entity_scope: f("budget_entity_scope", "机构范围", "text", {width: 240}),
@@ -909,11 +911,11 @@
     irs_return_member: f("irs_return_member", "IRS 压缩包内原件", "text", {width: 215}),
     audited_printed_amount: f("audited_printed_amount", "财报原列金额与单位", "text", { width: 185 }),
     financial_statement_scope: f("financial_statement_scope", "财报科目适用范围", "text", { width: 235 }),
-    sec_filed_date: f("sec_filed_date", "10-K 申报日", "date", {width: 130}),
+    sec_filed_date: f("sec_filed_date", "SEC 申报日", "date", {width: 130}),
     sec_financial_year: f("sec_financial_year", "财年", "text", {width: 100}),
     sec_period_start: f("sec_period_start", "报告期起日", "date", {width: 130}),
-    sec_accession: f("sec_accession", "10-K 申报编号", "text", {width: 175}),
-    sec_report: f("sec_report", "10-K 年报原件", "url", {width: 200})
+    sec_accession: f("sec_accession", "SEC 申报编号", "text", {width: 175}),
+    sec_report: f("sec_report", "SEC 申报原件", "url", {width: 200})
   };
 
   var T18_DISCLOSURE_FIELDS = {
@@ -996,6 +998,9 @@
   };
 
   var T12_EXHIBIT_FIELDS = {
+    csrc_approval_number: f("csrc_approval_number", "证监会批复文号", "text", {width: 165}),
+    csrc_approval_date: f("csrc_approval_date", "历史批复日期", "date", {width: 145}),
+    csrc_preapproval_direct_ratio: f("csrc_preapproval_direct_ratio", "核准前直接持股比例", "text", {width: 170}),
     incorporation_jurisdiction: f("incorporation_jurisdiction", "法定注册辖区", "text", { width: 180 }),
     subsidiary_disclosure_as_of: f("subsidiary_disclosure_as_of", "子公司附表基准日", "date", { width: 140 }),
     filing_relationship_coverage: f("filing_relationship_coverage", "档案收录情况", "text", {width: 170}),

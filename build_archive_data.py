@@ -2088,6 +2088,8 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("public_communications", "机构官网发布入口", "T09", "additions"),
         ("official_funding_by_institution", "捐助方年报项目资助与财政部成交记录", "T11", "rows"),
         ("public_legal_registrations", "官方法人登记与公司细则原件", "T16", "rows"),
+        ("csrc_financial_market_approvals", "中国证监会核准的历史持股安排", "T12", "rows"),
+        ("csrc_financial_market_approvals", "中国证监会机构设立和股权变更批复", "T16", "rows"),
         ("official_event_topics", "校方日历和主办方活动页主题", "T15", "rows"),
         ("civic_research", "机构官方教育成果目录与作品页", "T19", "rows"),
         ("crossref", "Crossref DOI 登记", "T19", "rows"),
@@ -2096,6 +2098,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("omb_historical_aggregates", "OMB 公共预算数据库历史实际汇总", "T17", "rows"),
         ("issuer_financing_announcements", "公司融资原始公告", "T17", "rows"),
         ("documented_award_details", "美国联邦直接授予官方详情", "T18", "rows"),
+        ("official_catalog_quarter_facts", "发行人财报目录与 SEC 季度申报", "T17", "records"),
         ("sec_award_agreements", "SEC 申报中的正式资助协议", "T18", "rows"),
         ("historical_proxy_ownership", "官方历史委托书机构持股表", "T10", "rows"),
         ("issuer_named_investors", "企业公告和投资方组合披露", "T10", "rows"),
@@ -2332,6 +2335,13 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         filename = f"{tab}_{name}.js"
         rows = baseline_rows(baseline / filename, tab)
         shared = [row for row in rows if row["kt_id"] not in approved_scope]
+        if tab == "T07" and (histories := supplement.get("issuer_public_officer_history")):
+            from archive_officer_history import fill_officer_history
+            count = fill_officer_history(published[tab], histories, public_url, display_value)
+            source_extensions.append({"label": "发行人公开申报中的高管任职履历", "tab": tab,
+                                      "records": count,
+                                      "institutions": len({row["match"]["kt_id"] for row in histories["rows"]})})
+            summary["source_extensions"] = source_extensions
         if tab == "T15":
             from archive_host_calendar import civilian_main_events, community_education_events, education_scheduled_events, fill_community_event_details, fill_official_event_topics, issuer_earnings_events, official_academic_forum_series, official_education_event_pages
             if agenda:
@@ -2408,6 +2418,9 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             append_public(published,cells,tab,institutional_academic_sites(
                 academic_sites, approved_scope, published[tab], digest(basis.encode()), public_url
             ))
+        if tab == "T12" and (approval_data := supplement.get("csrc_financial_market_approvals")):
+            from archive_csrc_market_approvals import csrc_approvals
+            append_public(published, cells, tab, csrc_approvals(approval_data, approved_scope, published[tab], tab=tab))
         if tab == "T12" and (statutory_assignment := supplement.get("fbi_statutory_assignment")):
             from archive_public_source_additions import fbi_administered_statutory_entity
             append_public(published, cells, tab, fbi_administered_statutory_entity(
