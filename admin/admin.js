@@ -452,16 +452,20 @@
       (isPilot ? "首批专项" : "专项复核") + '</span></span>';
   }
 
-  function coverageText(inst) {
-    if (!inst || inst.coverage == null) return "";
-    var c = inst.coverage;
-    var total = inst.coverage_total != null ? inst.coverage_total : snapshotTabs(archiveVerification()).length;
-    if (typeof c === "number") return c + "/" + total;
-    if (Array.isArray(c)) return c.length + "/" + total;
-    if (typeof c === "object") {
-      return Object.keys(c).filter(function (k) { return c[k]; }).length + "/" + total;
+  function coverageText(inst, snapshot, tabs) {
+    var institution = (snapshot.institutions || {})[String(inst.kt_id)];
+    var count = inst.coverage;
+    if (institution) {
+      count = tabs.filter(function (tab) {
+        var cell = institution[tab.code];
+        return cell && cell.shown > 0;
+      }).length;
+    } else if (Array.isArray(count)) {
+      count = count.length;
+    } else if (count && typeof count === "object") {
+      count = tabs.filter(function (tab) { return count[tab.code]; }).length;
     }
-    return String(c);
+    return Number.isSafeInteger(count) ? count + "/" + tabs.length : "—";
   }
 
   function paginate(items, page) {
@@ -786,13 +790,15 @@
     var all = filteredInstitutions();
     var pageData = paginate(all, listPage);
     listPage = pageData.page;
-    var widths = [56, 110, 280, 110, 90, 110, 140, 100];
-    var heads = ["序号", "机构编号", "机构名称", "类型", "国家", "子表覆盖", "最近更新", "操作"];
+    var widths = [56, 110, 280, 110, 90, 110, 100];
+    var heads = ["序号", "机构编号", "机构名称", "类型", "国家", "子表覆盖", "操作"];
+    var snapshot = archiveVerification();
+    var tabs = snapshotTabs(snapshot);
     var minWidth = widths.reduce(function (a, b) { return a + b; }, 0);
     var cols = widths.map(function (w) { return '<col style="width:' + w + 'px">'; }).join("");
     var body = "";
     if (!all.length) {
-      body = '<tr><td colspan="8" class="zga-empty">' + (listQuery.trim() ? "未找到匹配的机构" : "暂无机构数据") + '</td></tr>';
+      body = '<tr><td colspan="' + heads.length + '" class="zga-empty">' + (listQuery.trim() ? "未找到匹配的机构" : "暂无机构数据") + '</td></tr>';
     } else {
       pageData.items.forEach(function (inst, idx) {
         var seq = (pageData.page - 1) * PAGE_SIZE + idx + 1;
@@ -805,8 +811,7 @@
           '<td>' + (specialistNameHtml(kt, name) || cellHtml(name)) + '</td>' +
           '<td>' + cellHtml(inst.type) + '</td>' +
           '<td>' + cellHtml(inst.country) + '</td>' +
-          '<td>' + cellHtml(coverageText(inst)) + '</td>' +
-          '<td>' + cellHtml(formatStamp(inst.updated_at || inst.updated, false)) + '</td>' +
+          '<td>' + cellHtml(coverageText(inst, snapshot, tabs)) + '</td>' +
           '<td class="zga-ops"><a class="zga-link-btn" href="' + esc(link) + '">查看</a></td>' +
           '</tr>';
       });
@@ -820,7 +825,7 @@
   function buildListHtml() {
     var total = allInstitutions().length;
     return '<div class="zga-page">' +
-      '<div class="zga-page-head"><div><h1>机构档案</h1><p>' + total + ' 家重点机构 · ' + TABS.length + ' 类子表 · 静态演示数据</p></div>' +
+      '<div class="zga-page-head"><div><h1>机构档案</h1><p>' + total + ' 家重点机构 · ' + snapshotTabs(archiveVerification()).length + ' 类子表 · 静态演示数据</p></div>' +
       '<a class="zga-btn zga-btn-sm" href="#/admin/rsi">RSI 探索进度</a></div>' +
       '<section class="zga-card">' +
         '<div class="zga-list-toolbar">' +
@@ -1600,7 +1605,6 @@
     var hardKt = inst && inst.kt_id != null ? inst.kt_id : currentKtId;
     var dataId = inst && inst.data_id != null ? inst.data_id : (inst && inst.archive_id != null ? inst.archive_id : "—");
     var created = inst && (inst.created_at || inst.createdAt) ? (inst.created_at || inst.createdAt) : "—";
-    var updated = inst && (inst.updated_at || inst.updatedAt) ? (inst.updated_at || inst.updatedAt) : "—";
     var nameTitle = inst && inst.name_en ? ' title="' + esc(inst.name_en) + '"' : "";
 
     var tabButtons = TABS.map(function (def) {
@@ -1651,7 +1655,6 @@
           metaItem("机构编号", hardKt) +
           metaItem("数据主键", dataId) +
           metaItem("创建时间", formatStamp(created, true)) +
-          metaItem("最近更新时间", formatStamp(updated, true)) +
         '</dl>' +
       '</section>' +
       '<section class="zga-card zga-tabs-card">' +
