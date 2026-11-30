@@ -2668,6 +2668,13 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
                                       "records": enriched,
                                       "institutions": len({row["kt_id"] for row in grant_terms["rows"]})})
             summary["source_extensions"] = source_extensions
+        if tab == "T11" and (award_purposes := supplement.get("t11_prime_award_purposes")):
+            from archive_t11_public_award_purposes import fill_prime_award_purposes
+            filled = fill_prime_award_purposes(award_purposes, approved_scope, published[tab], public_url)
+            source_extensions.append({"label": "美国联邦直接授予项目用途和协议签署日", "tab": tab,
+                                      "records": filled,
+                                      "institutions": len({row["kt_id"] for row in award_purposes["rows"]})})
+            summary["source_extensions"] = source_extensions
         files[filename] = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
     funding_details = federal_subgrant_rows(
         subgrants or {}, approved_scope, transactions=True,
