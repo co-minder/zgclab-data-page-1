@@ -86,3 +86,38 @@ def apply_college_directory(group, approved, rows, public_url):
             continue
         added.append({"kt_id": kid, **v, "field_source_urls": links})
     return added
+
+
+def apply_department_programs(group, directory, rows, public_url):
+    """Attach named programs to exact department rows using sealed child pages."""
+    if not group:
+        return
+    if (not directory or group["schema"] != "official_department_programs/v1"
+            or group["capture_sha256"] != directory["capture_sha256"]):
+        raise ValueError("Program capture differs from the verified college directory")
+    origins = {
+        (r["kt_id"], unit_key(r["values"]["dept_name"]), r["values"]["source_url"]):
+        r["child_heading"]["source_sha256"] for r in directory["rows"]
+    }
+    targets = {}
+    for row in rows:
+        targets.setdefault((row["kt_id"], unit_key(row["dept_name"])), []).append(row)
+    for entry in group["rows"]:
+        key = entry["kt_id"], unit_key(entry["dept_name"])
+        url = public_url(entry["source_url"])
+        capture_hash = origins.pop((*key, url), None)
+        matches = targets.get(key, [])
+        if entry["tab"] != "T06" or not url or not capture_hash or len(matches) != 1 or not entry["programs"]:
+            raise ValueError("Programs must bind to exactly one listed department and an official page")
+        (row,) = matches
+        if row.get("dept_programs"):
+            raise ValueError("Existing department programs would be overwritten")
+        programs = []
+        for ref in entry["programs"]:
+            name = ref["source_literal"]
+            if (evidence_url(ref) != url or ref["source_sha256"] != capture_hash
+                    or not name or len(name) > 155 or name in programs):
+                raise ValueError("Program label does not match its first-party department original")
+            programs.append(name)
+        row["dept_programs"] = programs
+        row.setdefault("field_source_urls", {})["dept_programs"] = url

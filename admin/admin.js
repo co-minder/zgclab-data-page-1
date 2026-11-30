@@ -113,10 +113,11 @@
         f("dept_function", "部门职能（来源内容）", "textarea", { width: 300, rows: 3 }),
         f("tag", "标签", "tags", { width: 200 }),
         f("parent_unit_name", "上级单位", "text", { width: 190 }),
+        f("dept_programs", "官网列示专业", "textarea", { width: 290, rows: 3 }),
         f("chart_as_of", "图载时点", "date", { width: 116 }),
         f("chart_period_label", "图载期间", "text", { width: 116 })
       ],
-      columns: ["dept_name", "dept_name_en", "parent_unit_name", "dept_manager", "dept_function_zh", "dept_function", "chart_as_of",
+      columns: ["dept_name", "dept_name_en", "parent_unit_name", "dept_manager", "dept_function_zh", "dept_function", "dept_programs", "chart_as_of",
         "chart_period_label", "tag", "source_url"]
     },
     {
@@ -2126,6 +2127,22 @@
     html += rsiOnboardingAutomation(progress.onboarding_automation);
     html += rsiMergerOnboarding(progress.eu_merger_onboarding);
     html += rsiFundingAutomation(progress.funding_automation);
+    var live = snapshot.live_onboarding;
+    if (live && live.schema === "zgclab.archive-live-onboarding.v1") {
+      var liveRows = live.rows.map(function (item) {
+        var codes = Object.keys(item.tables);
+        var totals = codes.reduce(function (n, code) { return n + item.tables[code]; }, 0);
+        return rsiRow(rsiInstitution(item.kt_id), [
+          rsiNumber(codes.length) + " / 15",
+          rsiNumber(totals),
+          rsiNumber(item.auto_department_rows),
+          codes.map(function (code) { return esc(TAB_BY_CODE[code].label) + " " + rsiNumber(item.tables[code]); }).join(" · ")
+        ]);
+      });
+      html += rsiSection("rsi-live-onboarding", "三家机构从零采集实测",
+        rsiTable("实测交付覆盖", ["机构", "有记录的表", "生成记录", "官网职能自动提取", "产出明细"], liveRows),
+        live.date + " · 同一流程从官网入口采集，使用零条历史材料。这里显示本次独立产出。");
+    }
     html += rsiColdStartQa(progress.cold_start_qa);
     html += rsiAuthorityCatalogTrial(progress.authority_catalog_trial);
     html += rsiEpaDocketTrial(progress.epa_docket_trial);

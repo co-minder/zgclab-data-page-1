@@ -1311,7 +1311,8 @@ def rsi_index(index, summary):
     }
     projection = {
         "institutions": institutions, "source_tables": source_tables,
-        **{name: summary[name] for name in ("rsi_progress", "source_field_lineage", "source_extensions", "original_three_mappings", "field_coverage") if name in summary},
+        **{name: summary[name] for name in ("rsi_progress", "source_field_lineage", "source_extensions", "original_three_mappings", "field_coverage",
+                                        "live_onboarding") if name in summary},
     }
     return (index.replace(roster, "window.ZGCLAB_RSI_INSTITUTIONS = ", 1)
             + "window.ZGCLAB_RSI_VERIFIED = " + literal(projection) + ";\n")
@@ -2163,6 +2164,23 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         if added:
             source_extensions.append({"label": "大学学院官网的院系与上级单位", "tab": "T06",
                                       "records": len(added), "institutions": len({r["kt_id"] for r in added})})
+    if programs := supplement.get("department_programs"):
+        from archive_academic_units import apply_department_programs
+        apply_department_programs(programs, college_directory, published["T06"], public_url)
+        source_extensions.append({"label": "院系官网公布的专业与证书", "tab": "T06",
+                                  "records": len(programs["rows"]),
+                                  "institutions": len({r["kt_id"] for r in programs["rows"]})})
+    if live := supplement.get("live_onboarding"):
+        if (live["schema"] != "zgclab.archive-live-onboarding.v1" or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", live["date"])
+                or not live["rows"] or len({r["kt_id"] for r in live["rows"]}) != len(live["rows"])):
+            raise ValueError("Invalid public cold-start results")
+        for case in live["rows"]:
+            if (case["kt_id"] not in approved_scope or not set(case["tables"]) <= FILES.keys()
+                    or not case["tables"] or any(type(v) is not int or v < 1 for v in case["tables"].values())
+                    or not 0 <= case["auto_department_rows"] <= case["tables"].get("T06", 0)
+                    or not all(re.fullmatch(r"[a-f0-9]{64}", case[name]) for name in ("coverage_sha256", "delivery_sha256"))):
+                raise ValueError("Cold-start case is outside the published archive scope")
+        summary["live_onboarding"] = live
     if source_extensions:
         summary["source_extensions"] = source_extensions
     from archive_academic_units import academic_units
