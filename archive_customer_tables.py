@@ -233,7 +233,8 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental, *
                 known_publications.add(key)
     apply_research_abstracts(tables["T19"].values(), (supplemental or {}).get("research_abstracts", {}), public_url)
     apply_research_translations(tables["T19"].values(), (supplemental or {}).get("research_translations", {}))
-    for group in ("issuer_agenda", "issuer_session_transcripts", "historical_investor_agendas", "public_forum_agendas"):
+    for group in ("issuer_agenda", "issuer_session_transcripts", "historical_investor_agendas",
+                  "public_forum_agendas", "first_party_business_sessions"):
         for kid, url, values in official_session_rows((supplemental or {}).get(group, {}), public_url):
             add("T20", kid, url, tuple(values[k] for k in ("event_name", "session_name", "session_date", "start_time")), **values)
 

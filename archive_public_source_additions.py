@@ -1196,3 +1196,33 @@ def fill_existing_proxy_fields(rows, group, approved, baseline_sha, public_url):
             raise ValueError("Existing holdings may only use exact empty fields from their own proxy statement")
         row.update(values)
         row.setdefault("field_source_urls", {}).update(dict.fromkeys(sorted(required),url))
+
+
+def documented_award_details(group, approved, existing):
+    if not group:
+        return
+    if group["schema"] != "official-prime-award-detail-overlay/v1":
+        raise ValueError("Additional grants require their original public award record")
+    records = {(row["kt_id"],row["award_id"]):row for row in group["rows"]}
+    selections = {(row["kt_id"],row.get("funding_transaction_id")):row for row in existing}
+    for transaction in prime_award_transactions(
+        (row for row in group["rows"] if row["kt_id"] in approved), approved
+    ):
+        item = records[(transaction["kt_id"],transaction["funding_transaction_id"])]
+        title, recipient = item["project_title"], item["recipient_name"]
+        refs = item["field_evidence"]
+        if (not title or not recipient or refs["project_title"]["pointer"]!="/description"
+                or refs["project_title"]["quote"]!=title or refs["recipient_name"]["pointer"]!="/recipient/recipient_name"):
+            raise ValueError("Grant program and recipient require their exact source fields")
+        key = transaction["kt_id"], transaction["funding_transaction_id"]
+        if prior := selections.get(key):
+            if prior["source_url"].rstrip("/") != transaction["source_url"].rstrip("/"):
+                raise ValueError("Public award identifier has conflicting official endpoints")
+            for field, value in (("program",title),("recipient",recipient)):
+                if not prior.get(field):
+                    prior[field] = value
+                    prior.setdefault("field_source_urls", {})[field] = prior["source_url"]
+        else:
+            transaction.update(program=title,recipient=recipient)
+            transaction["field_source_urls"].update(dict.fromkeys(("program","recipient"),transaction["source_url"]))
+            yield transaction

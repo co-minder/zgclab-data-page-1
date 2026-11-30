@@ -1987,6 +1987,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("issuer_agenda", "发行人活动排期原件", "T20", "rows"),
         ("issuer_session_transcripts", "主办方公开分场实录", "T20", "rows"),
         ("historical_investor_agendas", "公开投资者会议排期", "T20", "rows"),
+        ("first_party_business_sessions", "企业官网投资者会议分场排期", "T20", "rows"),
         ("public_forum_agendas", "官方论坛分场排期", "T20", "rows"),
         ("education_event_calendar", "校方专业教育项目日历", "T15", "rows"),
         ("education_organizer_events", "教育研究中心官方活动档案", "T15", "rows"),
@@ -2005,6 +2006,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("warn", "加州雇主变动公告", "T17", "rows"),
         ("omb_historical_aggregates", "OMB 公共预算数据库历史实际汇总", "T17", "rows"),
         ("issuer_financing_announcements", "公司融资原始公告", "T17", "rows"),
+        ("documented_award_details", "美国联邦直接授予官方详情", "T18", "rows"),
         ("historical_proxy_ownership", "官方历史委托书机构持股表", "T10", "rows"),
         ("institutional_academic_sites", "大学官网教学分校和合作教学点", "T12", "rows"),
         ("federal_subgrants", "联邦转拨资助披露", "T11", "rows"),
@@ -2279,6 +2281,10 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
     funding_details = federal_subgrant_rows(subgrants or {}, approved_scope, transactions=True)
     funding_details.extend(education_transaction(award) for award in awards)
     funding_details.extend(prime_awards)
+    from archive_public_source_additions import documented_award_details
+    funding_details.extend(documented_award_details(
+        supplement.get("documented_award_details"), approved_scope, funding_details
+    ))
     funding_details.extend(education_procurement_awards(supplement.get("education_procurement_contracts"), approved_scope))
     extra = extension_tables(root, json.loads((root / "delivery.json").read_bytes())["files"],
                              approved_scope, authenticated_file, public_url, supplement,
