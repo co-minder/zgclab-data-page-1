@@ -307,6 +307,14 @@ def extension_tables(root, sums, scope, read_signed, public_url, supplemental, *
         values = {key: d[key] for key in fields if key in d}
         key = tuple(str(d.get(field, "")).rstrip("/") for field in ("metric", "period_end", "period_kind"))
         values.update(reconciled_quarter_evidence(d, row["field_evidence"].get("unit"), public_url))
+        detail_sources = values.get("field_source_urls", {}).copy()
+        for field in ("period_start", "financial_statement_scope"):
+            evidence = row["field_evidence"].get(field)
+            if field in values and isinstance(evidence, dict):
+                if url := public_url(evidence.get("source_url")):
+                    detail_sources[field] = url
+        if detail_sources:
+            values["field_source_urls"] = detail_sources
         add("T17", row["kt_id"], source, key, source_channel="、".join(channels), **values)
     from archive_t17_catalog_facts import official_catalog_quarter_facts
     for kid, url, key, values in official_catalog_quarter_facts(
