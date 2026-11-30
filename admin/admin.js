@@ -2160,6 +2160,18 @@
       rsiTable("各交付栏覆盖", coverageHeadings, tabRows),
       "覆盖按机构 × 栏目计。重点字段齐要求该栏每条记录的重点字段均有值。" +
       (showGaps ? " 共 " + rsiNumber(total.gaps) + " 个机构 × 栏目 × 字段待补。" : ""));
+    var researchSeeds = snapshot.research_seed_progress;
+    if (researchSeeds && Array.isArray(researchSeeds.inputs)) {
+      var researchSummary = rsiNumber(researchSeeds.institutions) + " 家 · " +
+        rsiNumber(researchSeeds.candidates) + " 个候选链接 · " + rsiNumber(researchSeeds.pending) +
+        " 个待回采 · 涉及 " + rsiNumber(researchSeeds.pending_institutions) + " 家";
+      html += rsiSection("rsi-research-discovery", "原始三表的研究成果候选",
+        rsiTable("研究成果候选来源", ["原始表", "已扫描记录", "关联候选的原始记录"],
+          researchSeeds.inputs.map(function (item) {
+            return rsiRow(esc(item.label), [rsiNumber(item.rows), rsiNumber(item.linked_rows)]);
+          })) + '<p>正式研究成果档案 ' + rsiNumber(researchSeeds.existing_records) + ' 条。</p>',
+        researchSummary);
+    }
     html += rsiFieldCoverage(snapshot, auditedTabs);
     html += rsiOnboardingAutomation(progress.onboarding_automation);
     html += rsiMergerOnboarding(progress.eu_merger_onboarding);

@@ -1312,7 +1312,7 @@ def rsi_index(index, summary):
     projection = {
         "institutions": institutions, "source_tables": source_tables,
         **{name: summary[name] for name in ("rsi_progress", "source_field_lineage", "source_extensions", "original_three_mappings", "field_coverage",
-                                        "live_onboarding") if name in summary},
+                                        "live_onboarding", "research_seed_progress") if name in summary},
     }
     return (index.replace(roster, "window.ZGCLAB_RSI_INSTITUTIONS = ", 1)
             + "window.ZGCLAB_RSI_VERIFIED = " + literal(projection) + ";\n")
@@ -2381,6 +2381,11 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             visible_tabs[kid] += int(n > 0)
         files[f"{tab}_{name}.js"] = f"window.ZGCLAB_INST_{tab} = {literal(rows)};\n"
     summary["additional_tables"] = {tab: len(rows) for tab, rows in extra.items()}
+    if seed_queue := supplement.get("t19_original_seed_queue"):
+        from archive_customer_tables import research_seed_progress
+        summary["research_seed_progress"] = research_seed_progress(
+            seed_queue, root, approved_scope, authenticated_file, extra["T19"]
+        )
     metadata_fields = {"kt_id", "source_urls", "field_source_urls", "source_url", "roster_classification_fields"}
     coverage_by_field = {}
     for tab, rows in {**published, **extra}.items():

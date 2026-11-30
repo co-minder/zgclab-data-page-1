@@ -492,3 +492,64 @@ def read_supplement(path, checksum):
     if sha256(data).hexdigest() != checksum:
         raise ValueError("Additional source bundle changed")
     return json.loads(data)
+
+
+def research_seed_progress(queue, root, scope, read_signed, published):
+    """Show the candidate queue separately from the published research records."""
+    manifest = (root / "delivery.json").read_bytes()
+    sums = json.loads(manifest)["files"]
+    if (queue["schema"] != "t19_seed_queue_v1" or queue["target"] != "T19"
+            or queue["delivery_sha256"] != sha256(manifest).hexdigest()
+            or queue["delivered_institutions"] != len(scope)
+            or not 0 <= queue["institutions_with_official_hosts"] <= len(scope)
+            or set(queue["inputs"]) != set(ORIGINAL_CHANNELS)):
+        raise ValueError("T19 seed queue does not match the verified original inputs")
+
+    def url_key(url):
+        parsed = urlsplit(url)
+        if parsed.scheme != "https" or not parsed.hostname or parsed.port or parsed.username:
+            raise ValueError("T19 research candidate requires a public HTTPS URL")
+        return parsed.hostname.removeprefix("www."), parsed.path.rstrip("/")
+
+    def title_key(title):
+        return tuple(re.findall(r"[a-z0-9]+", title.casefold()))
+
+    originals = {}
+    for name in sorted(ORIGINAL_CHANNELS):
+        relative = f"source-tables/{name}.csv"
+        inputs = queue["inputs"][name]
+        archived = list(csv.DictReader(io.StringIO(read_signed(root, sums, relative).decode("utf-8-sig"))))
+        if inputs["sha256"] != sums[relative] or inputs["normalized_rows"] != len(archived):
+            raise ValueError("T19 seed queue input differs from its signed table")
+        originals[name] = {(int(row["ktid"]), row["source_id"]): row for row in archived}
+    url_index = {(row["kt_id"], urlsplit(row["source_url"]).hostname.removeprefix("www."),
+                  urlsplit(row["source_url"]).path.rstrip("/")) for row in published if row.get("source_url")}
+    title_index = {(row["kt_id"], title_key(row["title"])) for row in published}
+    seen = set()
+    next_ids = set()
+    pending = 0
+    hits = {name: set() for name in originals}
+    for seed in queue["seeds"]:
+        kid, url = seed["kt_id"], seed["candidate_url"]
+        key = kid, *url_key(url)
+        if (kid not in scope or key in seen or not seed["provenance"]
+                or seed["verification_state"] != "pending_publisher_verification"):
+            raise ValueError("T19 research candidate is duplicated, outside scope or has the wrong state")
+        seen.add(key)
+        for ref in seed["provenance"]:
+            name = ref["dataset"]
+            row = originals[name].get((kid, ref["source_id"]))
+            matched_url = ref["publisher_url_seen"]
+            if (not row or row["locator"] != ref["locator"] or url_key(matched_url) != key[1:]
+                    or ref["binding"] == "direct_url" and url_key(row["url"]) != key[1:]
+                    or ref["binding"] == "explicit_text_link" and matched_url not in row["text"]
+                    or ref["binding"] not in {"direct_url", "explicit_text_link"}):
+                raise ValueError("T19 research candidate does not resolve to its signed source row")
+            hits[name].add((kid, ref["source_id"]))
+        if key not in url_index and (kid, title_key(key[2].rsplit("/", 1)[-1])) not in title_index:
+            pending += 1
+            next_ids.add(kid)
+    return {"institutions": len(scope), "candidates": len(seen), "pending": pending,
+            "pending_institutions": len(next_ids), "existing_records": len(published),
+            "inputs": [{"label": ORIGINAL_CHANNELS[name], "rows": queue["inputs"][name]["normalized_rows"],
+                        "linked_rows": len(hits[name])} for name in ORIGINAL_CHANNELS]}
