@@ -1142,7 +1142,7 @@ def federal_subgrant_rows(group, approved_scope, *, transactions=False, descript
         "award_basis", "prime_award_id",
     }
     counts = Counter()
-    description_index = federal_subgrant_description_index(descriptions, approved_scope) if transactions else {}
+    description_index = federal_subgrant_description_index(descriptions, approved_scope)
     described = set()
     for record in group.get("rows", ()):
         kid, data = record["ktid"], record["values"]
@@ -1191,31 +1191,34 @@ def federal_subgrant_rows(group, approved_scope, *, transactions=False, descript
                              "prime_award_id", "prime_awarding_agency")
         if subaward:
             fields_with_links += ("subaward_public_id",)
+        description = description_index.get(report_key)
+        if description and (
+            description["kt_id"] != kid or description["prime_public_url"] != source
+            or description["awarding_agency"] != agency
+            or description["source_report_fingerprint"] != record["source_report_fingerprint"]
+            or description["original_snapshot_sha256"] != record["source_sha256"]
+            or description["reported_amount"] != amount or description["reported_action_day"] != day
+            or description["reported_amount_basis"] != data["award_basis"]
+        ):
+            raise ValueError("Treasury project description does not match the identical published report")
         if transactions:
             from archive_public_source_additions import subgrant_transaction
             row = subgrant_transaction(kid, source, funder, agency, award, day, amount, subaward, reports)
-            if description := description_index.get(report_key):
-                if (description["kt_id"] != kid or description["prime_public_url"] != source
-                        or description["awarding_agency"] != agency
-                        or description["source_report_fingerprint"] != record["source_report_fingerprint"]
-                        or description["original_snapshot_sha256"] != record["source_sha256"]
-                        or description["reported_amount"] != amount or description["reported_action_day"] != day
-                        or description["reported_amount_basis"] != data["award_basis"]):
-                    raise ValueError("Treasury project description does not match the identical published report")
-                row["funding_subaward_description"] = description["description"]
-                row["field_source_urls"]["funding_subaward_description"] = source
-                described.add(report_key)
-            projected[report_key] = group_id, reports, row
-            continue
-        projected[report_key] = (group_id, reports, {
-            **({"subaward_public_id": subaward} if subaward else {}),
-            "kt_id": kid, "funder_name": funder, "institution_nature": "联邦转拨资助披露",
-            "funding_time": day, "funder_amount": f"USD {amount}",
-            "prime_award_id": award, "prime_awarding_agency": agency,
-            "other_summary": (f"同一转拨编号有 {reports} 条不同申报，金额分别列示。" if reports > 1 else ""),
-            "source_url": source, "source_urls": [source],
-            "field_source_urls": dict.fromkeys(fields_with_links, source),
-        })
+        else:
+            row = {
+                **({"subaward_public_id": subaward} if subaward else {}),
+                "kt_id": kid, "funder_name": funder, "institution_nature": "联邦转拨资助披露",
+                "funding_time": day, "funder_amount": f"USD {amount}",
+                "prime_award_id": award, "prime_awarding_agency": agency,
+                "other_summary": (f"同一转拨编号有 {reports} 条不同申报，金额分别列示。" if reports > 1 else ""),
+                "source_url": source, "source_urls": [source],
+                "field_source_urls": dict.fromkeys(fields_with_links, source),
+            }
+        if description:
+            row["funding_subaward_description"] = description["description"]
+            row["field_source_urls"]["funding_subaward_description"] = source
+            described.add(report_key)
+        projected[report_key] = group_id, reports, row
     if any(counts[group_id] != total for group_id, total, _ in projected.values()):
         raise ValueError("Federal subgrant report group counts are inconsistent")
     if described != description_index.keys():
@@ -1223,7 +1226,8 @@ def federal_subgrant_rows(group, approved_scope, *, transactions=False, descript
     return [row for _, _, row in projected.values()]
 
 
-def read_delivery(root, preview, updates=(), subgrants=None, host_schedules=None, unit_directories=None, professional_bios=None):
+def read_delivery(root, preview, updates=(), subgrants=None, host_schedules=None, unit_directories=None,
+                  professional_bios=None, *, subgrant_descriptions=None):
     from archive_host_calendar import host_calendar
     from archive_public_source_additions import professional_bio_updates, unit_directory_updates
     delivery_bytes = (root / "delivery.json").read_bytes()
@@ -1311,7 +1315,7 @@ def read_delivery(root, preview, updates=(), subgrants=None, host_schedules=None
             raise ValueError("Coverage and accepted rows do not agree")
     if overlay or calendar or unit_fields or bio_fields:
         raise ValueError("A supplemental field update has no published record")
-    new_funders.extend(federal_subgrant_rows(subgrants or {}, approved_scope))
+    new_funders.extend(federal_subgrant_rows(subgrants or {}, approved_scope, descriptions=subgrant_descriptions))
     for row in new_funders:
         cell = cells[f"{row['kt_id']}/T11"]
         cell["supplemental_rows"] = cell.get("supplemental_rows", 0) + 1
@@ -1959,7 +1963,8 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         supplement["federal_subgrants"] = subgrants
     approved_scope, cells, published, sources = read_delivery(
         root, preview, supplement.get("original_field_updates", ()), supplement.get("federal_subgrants"),
-        supplement.get("host_schedules"), supplement.get("unit_directories"), supplement.get("professional_bios")
+        supplement.get("host_schedules"), supplement.get("unit_directories"), supplement.get("professional_bios"),
+        subgrant_descriptions=supplement.get("civilian_subgrant_descriptions")
     )
     from archive_public_source_additions import (
         announced_education_partnerships, append_public, apply_named_projects, cordis_partnerships, disclosed_institution_funding, education_awards, education_partnerships, education_transaction,
@@ -2505,6 +2510,22 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
                                       "records": len(education_terms["rows"]),
                                       "institutions": len({row["kt_id"] for row in education_terms["rows"]})})
             summary["source_extensions"] = source_extensions
+        if tab == "T14" and (shared_education := supplement.get("official_shared_education_cooperation")):
+            from archive_shared_education_cooperation import official_shared_education_rows
+            shared_rows = official_shared_education_rows(shared_education, approved_scope, published[tab], public_url)
+            append_public(published, cells, tab, shared_rows)
+            source_extensions.append({"label": "企业和政府原件共同记载的教育合作", "tab": tab,
+                                      "records": len(shared_rows),
+                                      "institutions": len({row["kt_id"] for row in shared_rows})})
+            summary["source_extensions"] = source_extensions
+        if tab == "T13" and (metrics := supplement.get("six_circles_factsheet_metrics")):
+            from archive_six_circles_metrics import fill_six_circles_metrics
+            basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
+            filled = fill_six_circles_metrics(metrics, approved_scope, published[tab], digest(basis.encode()))
+            source_extensions.append({"label": "基金发行人季度事实表的资产和费用率", "tab": tab,
+                                      "records": filled,
+                                      "institutions": len({row["kt_id"] for row in metrics["rows"]})})
+            summary["source_extensions"] = source_extensions
         shown = Counter(row["kt_id"] for row in published[tab])
         for kid in sorted(approved_scope):
             cell = cells[f"{kid}/{tab}"]
@@ -2544,6 +2565,12 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         source_extensions.append({"label": "财政部一级转拨申报原始项目说明", "tab": "T18",
                                   "records": len(description_rows),
                                   "institutions": len({row["kt_id"] for row in description_rows})})
+        summary["source_extensions"] = source_extensions
+    t11_descriptions = [row for row in published["T11"] if row.get("funding_subaward_description")]
+    if t11_descriptions:
+        source_extensions.append({"label": "一级转拨资助来源的原始项目说明", "tab": "T11",
+                                  "records": len(t11_descriptions),
+                                  "institutions": len({row["kt_id"] for row in t11_descriptions})})
         summary["source_extensions"] = source_extensions
     funding_details.extend(education_transaction(award) for award in awards)
     funding_details.extend(prime_awards)

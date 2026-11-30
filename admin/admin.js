@@ -882,6 +882,7 @@
   var T14_ANNOUNCEMENT_FIELDS = {
     project_name: f("project_name", "项目名称", "text", { width: 200 }),
     partner_role: f("partner_role", "合作方角色", "textarea", { width: 235, rows: 4 }),
+    project_status_asof_day: f("project_status_asof_day", "官方确认日期", "date", {width: 140}),
     project_award_period: f("project_award_period", "项目资助期", "text", { width: 212 }),
     cordis_project_period: f("cordis_project_period", "CORDIS 项目周期", "text", { width: 205 }),
     cordis_participation: f("cordis_participation", "报告记载的参与时点", "text", { width: 230 }),
@@ -1007,6 +1008,11 @@
     endowment_spending_policy: f("endowment_spending_policy", "支出拨付政策", "textarea", { width: 250, rows: 4 }),
     fund_specific_decision: f("fund_specific_decision", "已披露的具体审批", "text", { width: 245 }),
     fund_inception_date: f("fund_inception_date", "基金成立日", "date", {width: 140}),
+    fund_ticker: f("fund_ticker", "基金代码", "text", {width: 110}),
+    fund_metrics_as_of: f("fund_metrics_as_of", "事实表统计日", "date", {width: 140}),
+    fund_assets_usd: f("fund_assets_usd", "事实表所列基金资产（USD）", "text", {width: 210}),
+    fund_expense_gross_pct: f("fund_expense_gross_pct", "总费用率", "text", {width: 115}),
+    fund_expense_net_pct: f("fund_expense_net_pct", "净费用率", "text", {width: 115}),
     endowment_year_end_balance_usd: f("endowment_year_end_balance_usd", "基金期末余额（USD）", "text", {width: 175}),
     fund_oversight_body: f("fund_oversight_body", "监督和管理人遴选", "text", {width: 225})
   };
@@ -1026,6 +1032,7 @@
   };
 
   var T11_SUBGRANT_FIELDS = {
+    funding_subaward_description: f("funding_subaward_description", "转拨项目说明（原始申报）", "textarea", {width: 330, rows: 4}),
     funding_amount_basis: f("funding_amount_basis", "金额口径", "text", {width: 180}),
     funding_signed_date: f("funding_signed_date", "协议签署日", "date", {width: 130}),
     ies_award_id: f("ies_award_id", "IES 项目编号", "text", { width: 145 }),
@@ -1108,7 +1115,7 @@
     }
     var fieldSource = verified && row.field_source_urls && validLink(row.field_source_urls[key]);
     var linkedText = fieldSource && displayValue(fieldValueLabel(value, field));
-    if (linkedText && (key === "reported_share_count" || key === "endowment_year_end_balance_usd") && typeof value === "number") {
+    if (linkedText && (key === "reported_share_count" || key === "endowment_year_end_balance_usd" || key === "fund_assets_usd") && typeof value === "number") {
       linkedText = value.toLocaleString("en-US");
     }
     if (linkedText) {
