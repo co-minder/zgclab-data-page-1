@@ -2004,6 +2004,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("civilian_main_events", "教育研讨会和投资者活动官方目录", "T15", "rows"),
         ("public_taleo_roles", "校方招聘门户中的公开岗位与薪酬", "T08", "rows"),
         ("jpm_student_programs", "雇主官网的校园招聘和培养项目目录", "T08", "rows"),
+        ("icims_exact_recruitment_fields", "iCIMS 官网职位薪酬与所属项目", "T08", "rows"),
         ("cfr_restricted_donor_catalog", "CFR 年报机构项目捐助名录", "T11", "rows"),
         ("audited_endowment_notes", "经审计的捐赠基金附注", "T13", "rows"),
         ("astate_official_endowments", "校区审计附注与具名捐赠基金", "T13", "rows"),
@@ -2315,6 +2316,9 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         if tab == "T13" and (campus_endowments := supplement.get("astate_official_endowments")):
             from archive_astate_endowments import astate_endowments
             append_public(published, cells, tab, astate_endowments(campus_endowments, approved_scope, published[tab], public_url))
+        if tab == "T08" and (icims_fields := supplement.get("icims_exact_recruitment_fields")):
+            from archive_icims_fields import fill_icims_fields
+            fill_icims_fields(icims_fields, approved_scope, published[tab])
         shown = Counter(row["kt_id"] for row in published[tab])
         for kid in sorted(approved_scope):
             cell = cells[f"{kid}/{tab}"]
