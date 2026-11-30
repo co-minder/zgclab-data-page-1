@@ -2003,6 +2003,8 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("civic_workforce_partnerships", "机构官网职业教育合作公告", "T14", "rows"),
         ("civilian_main_events", "教育研讨会和投资者活动官方目录", "T15", "rows"),
         ("public_taleo_roles", "校方招聘门户中的公开岗位与薪酬", "T08", "rows"),
+        ("jpm_student_programs", "雇主官网的校园招聘和培养项目目录", "T08", "rows"),
+        ("cfr_restricted_donor_catalog", "CFR 年报机构项目捐助名录", "T11", "rows"),
         ("audited_endowment_notes", "经审计的捐赠基金附注", "T13", "rows"),
         ("public_communications", "机构官网发布入口", "T09", "additions"),
         ("official_funding_by_institution", "捐助方年报项目资助与财政部成交记录", "T11", "rows"),
@@ -2303,6 +2305,12 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             append_public(published,cells,tab,public_taleo_roles(
                 extra_jobs,approved_scope,published[tab],public_url
             ))
+        if tab == "T08" and (catalogue := supplement.get("jpm_student_programs")):
+            from archive_employer_program_catalog import employer_programs
+            append_public(published, cells, tab, employer_programs(catalogue, approved_scope, published[tab], public_url))
+        if tab == "T11" and (donor_catalogue := supplement.get("cfr_restricted_donor_catalog")):
+            from archive_cfr_donor_catalog import checked_rows
+            append_public(published, cells, tab, checked_rows(donor_catalogue, approved_scope, published[tab], public_url))
         shown = Counter(row["kt_id"] for row in published[tab])
         for kid in sorted(approved_scope):
             cell = cells[f"{kid}/{tab}"]
