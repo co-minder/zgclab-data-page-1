@@ -2541,6 +2541,20 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
                                       "records": len(rows),
                                       "institutions": len({row["kt_id"] for row in rows})})
             summary["source_extensions"] = source_extensions
+        if tab == "T02" and (recommendations := supplement.get("grant_audit_recommendations")):
+            from archive_public_audit_recommendations import grant_audit_recommendations
+            rows = grant_audit_recommendations(recommendations, approved_scope, published[tab], public_url, display_value)
+            append_public(published, cells, tab, rows)
+            source_extensions.append({"label": "监察长公开资助项目交付审计", "tab": tab,
+                                      "records": len(rows), "institutions": len({row["kt_id"] for row in rows})})
+            summary["source_extensions"] = source_extensions
+        if tab == "T03" and (state_reviews := supplement.get("state_procurement_reviews")):
+            from archive_state_procurement_reviews import state_procurement_reviews
+            rows = list(state_procurement_reviews(state_reviews, approved_scope, published[tab], public_url, display_value))
+            append_public(published, cells, tab, rows)
+            source_extensions.append({"label": "州立法机构采购程序审查", "tab": tab,
+                                      "records": len(rows), "institutions": len({row["kt_id"] for row in rows})})
+            summary["source_extensions"] = source_extensions
         shown = Counter(row["kt_id"] for row in published[tab])
         for kid in sorted(approved_scope):
             cell = cells[f"{kid}/{tab}"]

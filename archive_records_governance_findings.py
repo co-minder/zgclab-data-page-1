@@ -5,6 +5,7 @@ import re
 from urllib.parse import unquote, urlsplit
 
 from archive_public_source_additions import evidence_url
+from nara_administrative_profile import POSTURE, PROFILE, verify_registry_evidence
 
 
 SCHEMA = "t04_public_administrative_recordkeeping_replay/v1"
@@ -34,6 +35,9 @@ PROFILES = {
         "dates": {"closure_letter_on": ("records_schedule_case_closure_date", "closure_date")},
     },
 }
+
+
+PROFILES[POSTURE] = PROFILE
 
 
 def _source_key(value):
@@ -79,6 +83,7 @@ def records_governance_findings(group, approved, existing, public_url, display_v
     """Validate source posture, authority and provenance before returning any additions."""
     if group.get("schema") != SCHEMA or not group.get("rows"):
         raise ValueError("Unexpected records governance findings bundle")
+    verify_registry_evidence(group)
     seen = {(row["kt_id"], _source_key(row["source_url"]))
             for row in existing if row.get("source_url")}
     existing_points = {(row["kt_id"], row["risk_point"]) for row in existing if row.get("risk_point")}
