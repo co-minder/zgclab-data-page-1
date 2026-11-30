@@ -6,6 +6,11 @@ from urllib.parse import urlsplit
 
 REMOTE_IMAGE = re.compile(r"https://upload[.]wikimedia[.]org/wikipedia/commons/[A-Za-z0-9/%_.()~+-]+\Z")
 IMAGE = re.compile(r"data:image/webp;base64,[A-Za-z0-9+/]+={0,2}\Z")
+RECORD_TABLES = {
+    "T15": ("T15_conference.js", ("conference_name",)),
+    "T19": ("T19_research_output.js", ("title",)),
+    "T20": ("T20_event_session.js", ("event_name", "session_name")),
+}
 
 
 def add_images(files, group, scope):
@@ -44,3 +49,44 @@ def add_images(files, group, scope):
         raise ValueError("Public portrait no longer matches the archive")
     if applied:
         files[name]=marker+json.dumps(rows,ensure_ascii=False,separators=(",",":"))+";\n"
+
+
+    add_record_images(files, group.get("records", ()), scope)
+
+
+def add_record_images(files, entries, scope):
+    matches = {}
+    for item in entries:
+        code, match = item["table"], item["match"]
+        _, title_keys = RECORD_TABLES[code]
+        keys = ("kt_id", "source_url", *title_keys)
+        if set(match) != set(keys) or match["kt_id"] not in scope or not all(match.values()):
+            raise ValueError("Record image is outside the approved scope")
+        image, source, credit = item["image"], item["source"], item["credit"]
+        url = urlsplit(source)
+        if len(image) > 50000 or not IMAGE.fullmatch(image):
+            raise ValueError("Record image must be a small embedded WebP")
+        if url.scheme != "https" or not url.hostname or url.username or url.password or not 0 < len(credit) <= 180:
+            raise ValueError("Record image requires a public source and concise credit")
+        key = tuple(match[name] for name in keys)
+        asset = {"archive_record_image": image, "archive_record_image_source": source,
+                 "archive_record_image_credit": credit}
+        collection = matches.setdefault(code, {})
+        if key in collection:
+            raise ValueError("Repeated record image match")
+        collection[key] = asset
+
+    for code, images in matches.items():
+        filename, title_keys = RECORD_TABLES[code]
+        marker = f"window.ZGCLAB_INST_{code} = "
+        rows = json.loads(files[filename].removeprefix(marker).strip().removesuffix(";"))
+        remaining = images.copy()
+        for row in rows:
+            key = tuple(row.get(field) for field in ("kt_id", "source_url", *title_keys))
+            if key in images:
+                if key not in remaining:
+                    raise ValueError("Record image matches multiple rows")
+                row.update(remaining.pop(key))
+        if remaining:
+            raise ValueError("Public image no longer matches a published record")
+        files[filename] = marker + json.dumps(rows, ensure_ascii=False, separators=(",", ":")) + ";\n"

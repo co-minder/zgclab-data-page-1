@@ -791,6 +791,7 @@
     view.innerHTML = "";
     view.appendChild(app);
     bindApp(app);
+    updateCellPreviews(app);
     startWatermark(app);
     return app;
   }
@@ -938,11 +939,14 @@
 
   function fieldHelp(def, key) {
     var field = resolveField(def, key);
-    if (key === "risk_level") return {summary: "按该事项公开材料所示的影响判断。DeepSeek 对一条事项给出辅助判断。",
+    if (key === "risk_point" && /^T0[2-5]$/.test(def.code)) return {
+      summary: "依据公开材料整理事项。标注 LLM 的内容为模型辅助归纳。"
+    };
+    if (key === "risk_level") return {summary: "有明确涉华联系和影响依据时评估对华风险。标注 LLM 的等级由模型辅助判断。",
       options: ["未识别到风险 · 材料能够说明事项，且所述范围未见具体风险",
         "低 · 有具体但较有限的影响", "中 · 有实质影响，范围有限", "高 · 有明确重大不利后果或重大法律约束",
         "证据不足 · 材料尚不足以作出判断", "尚未评估 · 还没有生成判断"]};
-    if (key === "confidence") return {summary: "衡量材料对该判断的支持程度。",
+    if (key === "confidence") return {summary: "衡量公开材料对对华风险判断的支持程度。标注 LLM 的置信度由模型辅助判断。",
       options: ["高 · 有范围和结论明确的官方文件或正式披露", "中 · 来源可追溯，范围或状态还有不确定处",
         "低 · 材料支持有限", "证据不足 · 无法可靠判断", "尚未评估 · 还没有生成判断"]};
     if (field.type === "tags") {
@@ -1009,6 +1013,7 @@
     box.setAttribute("popover", "manual");
     box.tabIndex = 0;
     box.innerHTML = '<strong>' + esc(title) + '</strong><p>' + esc(help.summary) + '</p>' +
+      (trigger.dataset.helpNote ? '<p>' + esc(trigger.dataset.helpNote) + '</p>' : '') +
       (options.length ? '<ul>' + options.map(function (value) { return '<li>' + esc(value) + '</li>'; }).join("") + '</ul>' :
         help.tags ? '<p>暂无已录入标签。</p>' : '');
     (trigger.closest("dialog") || trigger.closest(".admin-app")).appendChild(box);
@@ -1046,6 +1051,13 @@
   function resolveField(def, key) {
     if (key === "archive_institution_image") return f(key, "机构图片", "text", {width: 110});
     if (key === "archive_person_image") return f(key, "人员照片", "text", {width: 105});
+    if (key === "archive_image_source") return f(key, "图片来源", "url", {width: 138});
+    if (key === "archive_record_image") return f(key, ({
+      T06: "组织架构图", T08: "招聘配图", T14: "合作配图", T15: "活动配图",
+      T16: "公告配图", T19: "成果配图", T20: "议程配图"
+    })[def.code] || "配图", "text", {width: 154});
+    if (key === "risk_scope") return f(key, "涉华依据", "text", {width: 145});
+    if (key === "china_impact") return f(key, "对华影响", "text", {width: 260});
 
     if (key.startsWith(ARCHIVE_ZH_PREFIX)) {
       var source = resolveField(def, key.slice(ARCHIVE_ZH_PREFIX.length));
@@ -1302,7 +1314,17 @@
     var columns = verified && def.columns.indexOf("source_url") < 0
       ? def.columns.concat(["source_url"]) : def.columns;
     if (def.code === "T01") columns = ["archive_institution_image"].concat(columns);
-    if (def.code === "T07") columns = ["archive_person_image"].concat(columns);
+    if (def.code === "T07") columns = ["archive_person_image", "archive_image_source"].concat(columns);
+    if (rows && rows.some(function (row) { return row.archive_record_image; })) {
+      columns = ["archive_record_image", "archive_image_source"].concat(columns);
+    }
+    if (/^T0[2-5]$/.test(def.code)) {
+      columns = columns.flatMap(function (key) {
+        if (key !== "risk_level") return [key];
+        return rows && rows.some(function (row) { return row.china_impact; }) ?
+          ["risk_scope", "china_impact", key] : ["risk_scope", key];
+      });
+    }
     if (!rows || !rows.length) return columns;
     if (!verified) return archiveBilingualColumns(def, rows, columns);
     var extra = supplementalFieldDefinitions(def);
@@ -1319,14 +1341,26 @@
 
   function renderField(def, row, key, verified) {
     if (key === "archive_institution_image") return institutionImage(row.kt_id, row.kt_org_name);
-    if (key === "archive_person_image") {
-      var photo = archiveImage(row.archive_portrait, nameVariants(def, row, "person_name") ||
-        nameVariants(def, row, "person_name_en") || row.person_name, "person");
-      var profile = validLink(row.archive_portrait_profile);
-      return profile ? photo + '<br><a class="zga-photo-source" href="' + esc(profile) +
-        '" target="_blank" rel="noopener noreferrer" title="' + esc(row.archive_portrait_credit || "官方人物资料") + '">' +
-        (row.archive_portrait ? "图片来源" : "官网资料") + '</a>' +
-        (row.archive_portrait_credit ? '<br><small class="zga-photo-credit">' + esc(row.archive_portrait_credit) + '</small>' : '') : photo;
+    if (key === "archive_person_image") return archiveImage(row.archive_portrait,
+      nameVariants(def, row, "person_name") || nameVariants(def, row, "person_name_en") ||
+      row.person_name, "person");
+    if (key === "archive_record_image") {
+      var image = row.archive_record_image;
+      return typeof image === "string" && /^data:image\/webp;base64,[A-Za-z0-9+/]+=*$/.test(image) ?
+        '<img class="zga-record-thumbnail" src="' + esc(image) + '" width="126" height="80" alt="' +
+          esc(resolveField(def, key).label) + '" loading="lazy" decoding="async">' : cellHtml(null);
+    }
+    if (key === "archive_image_source") {
+      var profile = validLink(row.archive_record_image_source || row.archive_portrait_profile);
+      var credit = row.archive_record_image_credit || row.archive_portrait_credit;
+      var label = row.archive_record_image || row.archive_portrait ? "查看来源" : "官网资料";
+      return profile ? '<a class="zga-photo-source" href="' + esc(profile) +
+        '" target="_blank" rel="noopener noreferrer" title="' + esc(credit || label) + '">' + label + '</a>' +
+        (credit ? '<small class="zga-photo-credit">' + esc(credit) + '</small>' : '') : cellHtml(null);
+    }
+    if (key === "china_impact" && row.china_impact && validLink(row.china_evidence_url)) {
+      return '<a href="' + esc(row.china_evidence_url) + '" target="_blank" rel="noopener noreferrer">' +
+        esc(row.china_impact) + '</a>';
     }
     var sourceField = key.startsWith(ARCHIVE_ZH_PREFIX) ? key.slice(ARCHIVE_ZH_PREFIX.length) :
       Object.keys(ARCHIVE_EXISTING_ZH).find(function (field) { return ARCHIVE_EXISTING_ZH[field] === key; });
@@ -1465,20 +1499,17 @@
         return '<span class="zga-record-tag">' + esc(tag) + '</span>';
       }).join("") + '</div>';
     }
-    if ((value == null || value === "") && /^T0[2-5]$/.test(def.code) && (key === "risk_level" || key === "confidence")) {
-      content = cellHtml("尚未评估", field);
-    }
-    var assessment = row.model_risk_assessment;
-    if (assessment && assessment.generated_entry && key === "risk_point") {
-      content += '<br><small class="zga-muted">DeepSeek 归纳</small>';
-    }
-    if (assessment && (key === "risk_level" || key === "confidence")) {
-      if ((assessment.insufficient || []).includes(key)) content = cellHtml("证据不足", field);
-      if ((assessment.fields || []).includes(key) || (assessment.insufficient || []).includes(key)) {
-        content += '<br><small class="zga-muted">DeepSeek 辅助判断</small>';
-      }
-      if (key === "risk_level") {
-        content += '<div class="zga-cell">' + esc(assessment.scope) + ' · ' + esc(assessment.reason) + '</div>';
+    if (/^T0[2-5]$/.test(def.code)) {
+      var assessment = row.model_risk_assessment;
+      var scored = key === "risk_level" || key === "confidence";
+      if (scored && row.risk_scope !== "涉华") return cellHtml(row.risk_scope === "未见涉华依据" ? "—" : "待评估", field);
+      var insufficient = assessment && (assessment.insufficient || []).includes(key);
+      if (scored && !value) content = cellHtml(insufficient ? "证据不足" : "尚未评估", field);
+      if (assessment && (key === "risk_point" && assessment.generated_entry ||
+          scored && ((assessment.fields || []).includes(key) || insufficient))) {
+        content += ' <button type="button" class="zga-llm-mark" data-act="field-help" data-code="' +
+          esc(def.code) + '" data-help-key="' + esc(key) + '" data-help-note="' + esc(assessment.reason || "") +
+          '" aria-expanded="false" aria-label="' + esc(field.label + " · LLM 说明") + '">LLM<span aria-hidden="true">?</span></button>';
       }
     }
     if (def.code === "T07" && key === "person_name" && value &&
@@ -1488,7 +1519,13 @@
     return content;
   }
 
-  function recordFields(def, row, verified) {
+  function cellPreview(content, label) {
+    return '<div class="zga-cell-preview">' + content +
+      '</div><button type="button" class="zga-cell-toggle" data-act="toggle-cell" aria-expanded="false" aria-label="' +
+      esc("展开" + label) + '" hidden>展开</button>';
+  }
+
+  function recordFields(def, row, verified, preview) {
     var columns = detailColumns(def, verified, [row]).slice();
     def.fields.forEach(function (field) {
       if (columns.indexOf(field.key) < 0 && !Object.values(ARCHIVE_EXISTING_ZH).includes(field.key)) {
@@ -1501,8 +1538,10 @@
       }
     });
     return '<dl class="zga-record-fields">' + columns.map(function (key) {
+      var content = renderField(def, row, key, verified);
+      if (preview) content = cellPreview(content, resolveField(def, key).label);
       return '<div class="zga-record-field" data-field="' + esc(key) + '"><dt>' +
-        archiveFieldTitle(def, key) + '</dt><dd>' + renderField(def, row, key, verified) + '</dd></div>';
+        archiveFieldTitle(def, key) + '</dt><dd>' + content + '</dd></div>';
     }).join("") + '</dl>';
   }
 
@@ -1511,7 +1550,7 @@
     if (pageData.total === 1 && pageData.items.length === 1) {
       var entry = pageData.items[0];
       return '<article class="zga-record-card" aria-label="' + esc(def.label + "记录详情") + '">' +
-        recordFields(def, entry.row, verified) +
+        recordFields(def, entry.row, verified, true) +
         '<div class="zga-record-actions">' + rowOps(def.code, entry.key) + '</div></article>';
     }
     var columns = detailColumns(def, verified, getRows(currentKtId, def.code));
@@ -1540,7 +1579,8 @@
         columns.forEach(function (key) {
           cells.push('<td role="cell" data-field="' + esc(key) + '">' +
             '<span class="zga-field-caption">' + archiveFieldTitle(def, key) + '</span>' +
-            renderField(def, entry.row, key, verified) + '</td>');
+            cellPreview(renderField(def, entry.row, key, verified), resolveField(def, key).label + " · 第 " + seq + " 条") +
+            '</td>');
         });
         cells.push('<td role="cell" class="zga-ops">' + rowOps(def.code, entry.key) + '</td>');
         body += '<tr role="row">' + cells.join("") + '</tr>';
@@ -1818,7 +1858,9 @@
       tabPages[def.code] = pageData.page;
       tabBody =
           '<div class="zga-tab-toolbar">' +
-            '<div class="zga-tab-title"><h2>' + esc(def.label) + '数据维护</h2><p>共 ' + pageData.total + ' 条记录</p></div>' +
+            '<div class="zga-tab-title"><h2>' + esc(def.label) + '数据维护</h2><p>共 ' + pageData.total +
+            (/^T0[2-5]$/.test(def.code) ? ' 条事项记录 · ' + rows.filter(function (row) { return row.risk_scope === "涉华"; }).length +
+              ' 条有涉华依据</p></div>' : ' 条记录</p></div>') +
             '<div class="zga-toolbar-actions">' +
               '<button type="button" class="zga-btn" data-act="task-open" data-tab="' + def.code + '">下发数据更新任务</button>' +
               '<button type="button" class="zga-btn zga-btn-primary" data-act="add-row" data-code="' + def.code + '">+ 新增</button>' +
@@ -2969,7 +3011,21 @@
   }
 
   /* ---------- 事件绑定 ---------- */
+  function updateCellPreviews(root) {
+    root.querySelectorAll(".zga-cell-preview").forEach(function (preview) {
+      if (preview.classList.contains("is-expanded")) return;
+      preview.nextElementSibling.hidden = preview.scrollHeight <= preview.clientHeight + 1;
+    });
+  }
+
   function bindApp(root) {
+    if (root.querySelector(".zga-cell-preview")) {
+      var observer = new ResizeObserver(function () {
+        if (root.isConnected) updateCellPreviews(root);
+        else observer.disconnect();
+      });
+      observer.observe(root);
+    }
     root.addEventListener("error", function (event) {
       var node = event.target.closest && event.target.closest(".zga-archive-avatar img");
       if (!node) return;
@@ -2983,6 +3039,12 @@
       var act = target.getAttribute("data-act");
       if (act === "field-help") {
         openArchiveFieldHelp(TAB_BY_CODE[target.getAttribute("data-code")], target.getAttribute("data-help-key"), target);
+      } else if (act === "toggle-cell") {
+        var preview = target.previousElementSibling;
+        var expanded = preview.classList.toggle("is-expanded");
+        target.textContent = expanded ? "收起" : "展开";
+        target.setAttribute("aria-expanded", String(expanded));
+        target.setAttribute("aria-label", target.getAttribute("aria-label").replace(/^(展开|收起)/, expanded ? "收起" : "展开"));
       } else if (act === "expand-row") {
         openRecordDetails(target.getAttribute("data-code"), target.getAttribute("data-key"), target);
       } else if (act === "close-record") {

@@ -2331,6 +2331,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
     named_events, named_sessions = named_public_agendas(
         supplement.get("public_named_agendas"), supplement.get("t20_original_seed_queue"), approved_scope, public_url
     )
+    from archive_risk_discovery import risk_observations, scope_collected_risk
     for tab, name in FILES.items():
         filename = f"{tab}_{name}.js"
         rows = baseline_rows(baseline / filename, tab)
@@ -2637,14 +2638,15 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
                                       "records": len(rows), "institutions": len({row["kt_id"] for row in rows})})
             summary["source_extensions"] = source_extensions
         if tab in {"T02", "T03"} and (observations := supplement.get("archive_risk_discovery")):
-            from archive_risk_discovery import risk_observations
             rows = list(risk_observations(observations, tab, approved_scope, published[tab], public_url, display_value))
             append_public(published, cells, tab, rows)
             if rows:
-                source_extensions.append({"label": "公开材料的 DeepSeek 事项归纳", "tab": tab,
+                source_extensions.append({"label": "公开材料的对华风险分析", "tab": tab,
                                           "records": len(rows),
                                           "institutions": len({row["kt_id"] for row in rows})})
                 summary["source_extensions"] = source_extensions
+        for row in published[tab]:
+            scope_collected_risk(tab, row)
         shown = Counter(row["kt_id"] for row in published[tab])
         for kid in sorted(approved_scope):
             cell = cells[f"{kid}/{tab}"]
@@ -2770,7 +2772,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             summary[label] = original_seed_progress(
                 seed_queue, root, approved_scope, authenticated_file, extra[tab], tab=tab
             )
-    metadata_fields = {"kt_id", "source_urls", "field_source_urls", "source_url", "roster_classification_fields", "model_risk_assessment"}
+    metadata_fields = {"kt_id", "source_urls", "field_source_urls", "source_url", "roster_classification_fields", "model_risk_assessment", "risk_scope", "china_evidence_url"}
     coverage_by_field = {}
     for tab, rows in {**published, **extra}.items():
         counts = Counter()
@@ -2823,10 +2825,6 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
     if bilingual := supplement.get("archive_bilingual"):
         from archive_bilingual import enrich
         enrich(files, bilingual)
-
-    if assessments := supplement.get("archive_risk_assessment"):
-        from archive_risk_assessment import apply_assessments
-        apply_assessments(files, assessments)
 
     from archive_tag_rules import apply_tag_rules
     apply_tag_rules(files)
