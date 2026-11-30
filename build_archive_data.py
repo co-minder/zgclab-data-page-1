@@ -2496,6 +2496,15 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
                                       "records": filled,
                                       "institutions": len({row["ktid"] for row in greenhouse["rows"]})})
             summary["source_extensions"] = source_extensions
+        if tab == "T14" and (education_terms := supplement.get("official_education_cooperation_lifecycle")):
+            from archive_education_cooperation_lifecycle import apply_education_cooperation_lifecycle
+            append_public(published, cells, tab, apply_education_cooperation_lifecycle(
+                education_terms, approved_scope, published[tab], public_url
+            ))
+            source_extensions.append({"label": "教育合作原件中的协议周期和合作方角色", "tab": tab,
+                                      "records": len(education_terms["rows"]),
+                                      "institutions": len({row["kt_id"] for row in education_terms["rows"]})})
+            summary["source_extensions"] = source_extensions
         shown = Counter(row["kt_id"] for row in published[tab])
         for kid in sorted(approved_scope):
             cell = cells[f"{kid}/{tab}"]

@@ -881,6 +881,7 @@
 
   var T14_ANNOUNCEMENT_FIELDS = {
     project_name: f("project_name", "项目名称", "text", { width: 200 }),
+    partner_role: f("partner_role", "合作方角色", "textarea", { width: 235, rows: 4 }),
     project_award_period: f("project_award_period", "项目资助期", "text", { width: 212 }),
     cordis_project_period: f("cordis_project_period", "CORDIS 项目周期", "text", { width: 205 }),
     cordis_participation: f("cordis_participation", "报告记载的参与时点", "text", { width: 230 }),
