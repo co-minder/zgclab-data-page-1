@@ -1048,6 +1048,10 @@
     }
     var field = resolveField(def, key);
     var content = cellHtml(value, field);
+    if (verified && def.code === "T01" && Array.isArray(row.roster_classification_fields) &&
+        row.roster_classification_fields.indexOf(key) >= 0) {
+      content += '<br><small class="zga-muted">交付名单</small>';
+    }
     if (verified && key === "kt_establish_time" && value && validLink(row.founding_source_url)) {
       content = '<a href="' + esc(row.founding_source_url) + '" target="_blank" rel="noopener noreferrer">' +
         esc(value) + '</a>';

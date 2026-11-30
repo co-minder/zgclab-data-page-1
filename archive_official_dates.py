@@ -86,3 +86,27 @@ def fill_founding_dates(records, group, baseline_sha):
         row.update(values)
         row.setdefault("field_source_urls", {})["kt_establish_time"] = source
         seen.add(kid)
+
+
+def fill_roster_classifications(rows, group, approved, full_roster):
+    if not group:
+        return
+    if (group["schema"] != "zgclab.archive-roster-classification.v1"
+            or not re.fullmatch(r"[a-f0-9]{64}", group["roster_sha256"])):
+        raise ValueError("Display classifications require the selected institution roster")
+    by_id = {record["kt_id"]: record for record in group["rows"]}
+    if set(by_id) != full_roster or len(by_id) != len(group["rows"]):
+        raise ValueError("Roster classifications do not match the institution scope")
+    required = {"kt_org_name", "kt_country", "kt_type"}
+    for row in rows:
+        kid = row["kt_id"]
+        if kid not in approved:
+            continue
+        record = by_id[kid]
+        values = record["values"]
+        if values.keys() != required or not all(isinstance(value,str) and value.strip() for value in values.values()):
+            raise ValueError("Institution roster labels are incomplete")
+        fill = {field: value for field, value in values.items() if not row.get(field)}
+        if fill:
+            row.update(fill)
+            row["roster_classification_fields"] = sorted(fill)

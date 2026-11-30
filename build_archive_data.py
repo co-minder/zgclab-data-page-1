@@ -2235,6 +2235,10 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             if founding:
                 fill_founding_dates(published[tab], founding, basis)
 
+        if tab == "T01" and (roster := supplement.get("approved_roster_classifications")):
+            from archive_official_dates import fill_roster_classifications
+            fill_roster_classifications(published[tab], roster, approved_scope, APPROVED_IDS)
+
         if risk_dates and tab in risk_dates["existing_table_sha256"]:
             from archive_official_dates import fill_risk_source_dates
             basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
@@ -2257,7 +2261,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             visible_tabs[kid] += int(n > 0)
         files[f"{tab}_{name}.js"] = f"window.ZGCLAB_INST_{tab} = {literal(rows)};\n"
     summary["additional_tables"] = {tab: len(rows) for tab, rows in extra.items()}
-    metadata_fields = {"kt_id", "source_urls", "field_source_urls", "source_url"}
+    metadata_fields = {"kt_id", "source_urls", "field_source_urls", "source_url", "roster_classification_fields"}
     coverage_by_field = {}
     for tab, rows in {**published, **extra}.items():
         counts = Counter(field for row in rows for field, value in row.items()
