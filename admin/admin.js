@@ -1035,6 +1035,8 @@
   };
 
   var T11_SUBGRANT_FIELDS = {
+    grant_duration_months: f("grant_duration_months", "资助期限（月）", "text", {width: 140}),
+    grant_funder_category: f("grant_funder_category", "基金会列示类别", "text", {width: 190}),
     funding_subaward_description: f("funding_subaward_description", "转拨项目说明（原始申报）", "textarea", {width: 330, rows: 4}),
     funding_amount_basis: f("funding_amount_basis", "金额口径", "text", {width: 180}),
     funding_signed_date: f("funding_signed_date", "协议签署日", "date", {width: 130}),
@@ -2238,7 +2240,9 @@
               '<strong>' + esc(route[1]) + '</strong><br>' + esc(route[2]),
               esc(route[3]), esc(route[4]), rsiNumber(counts.original_linked_rows), rsiNumber(counts.rows),
               channels.length ? channels.map(function (item) {
-                return esc(item.channel) + ' ' + rsiNumber(item.rows) + ' 条';
+                var example = item.example_kt_id && Number.isInteger(item.example_rows) ?
+                  ' · ' + rsiInstitution(item.example_kt_id, route[0]) + '（' + rsiNumber(item.example_rows) + ' 条）' : '';
+                return esc(item.channel) + ' ' + rsiNumber(item.rows) + ' 条' + example;
               }).join('<br>') : '—'
             ]);
           })),

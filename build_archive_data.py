@@ -2489,6 +2489,15 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             source_extensions.append({"label": "监管和档案机构的记录保存文书", "tab": tab,
                                       "records": len(rows), "institutions": len({row["kt_id"] for row in rows})})
             summary["source_extensions"] = source_extensions
+        if tab == "T05" and (outcomes := supplement.get("official_civilian_competition_outcomes")):
+            from archive_t05_civilian_competition import official_civilian_competition_outcomes
+            rows = official_civilian_competition_outcomes(
+                outcomes, approved_scope, published[tab], public_url, display_value
+            )
+            append_public(published, cells, tab, rows)
+            source_extensions.append({"label": "市场监管总局公开经营者集中审查决定", "tab": tab,
+                                      "records": len(rows), "institutions": len({row["kt_id"] for row in rows})})
+            summary["source_extensions"] = source_extensions
         if tab == "T05" and (announcements := supplement.get("institutional_announcements")):
             from archive_public_source_additions import published_institutional_announcements
             append_public(published, cells, tab, published_institutional_announcements(
@@ -2548,6 +2557,13 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             source_extensions.append({"label": "监察长公开资助项目交付审计", "tab": tab,
                                       "records": len(rows), "institutions": len({row["kt_id"] for row in rows})})
             summary["source_extensions"] = source_extensions
+        if tab == "T03" and (governance := supplement.get("civil_governance_outcomes")):
+            from archive_civil_governance_outcomes import civil_governance_outcomes
+            rows = list(civil_governance_outcomes(governance, approved_scope, published[tab], public_url, display_value))
+            append_public(published, cells, tab, rows)
+            source_extensions.append({"label": "州监管协议与联邦拨款初步裁定", "tab": tab,
+                                      "records": len(rows), "institutions": len({row["kt_id"] for row in rows})})
+            summary["source_extensions"] = source_extensions
         if tab == "T03" and (state_reviews := supplement.get("state_procurement_reviews")):
             from archive_state_procurement_reviews import state_procurement_reviews
             rows = list(state_procurement_reviews(state_reviews, approved_scope, published[tab], public_url, display_value))
@@ -2590,6 +2606,14 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             filled = fill_irs_purposes(purposes, approved_scope, published[tab], digest(basis.encode()))
             source_extensions.append({"label": "IRS 机构申报的法律设立年份及宗旨", "tab": tab,
                                       "records": filled, "institutions": filled})
+            summary["source_extensions"] = source_extensions
+        if tab == "T11" and (grant_terms := supplement.get("macarthur_grant_terms")):
+            from archive_macarthur_grant_terms import fill_macarthur_terms
+            basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
+            enriched = fill_macarthur_terms(grant_terms, approved_scope, published[tab], digest(basis.encode()))
+            source_extensions.append({"label": "基金会授予公示中的资助期限与类别", "tab": tab,
+                                      "records": enriched,
+                                      "institutions": len({row["kt_id"] for row in grant_terms["rows"]})})
             summary["source_extensions"] = source_extensions
         files[filename] = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
     funding_details = federal_subgrant_rows(
@@ -2687,8 +2711,12 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         for channel in ("舆情表", "线索表", "社媒表"):
             matches = [row for row in mapped if channel in row["source_channel"].split("、")]
             if matches:
-                original_three.append({"tab": tab, "channel": channel, "rows": len(matches),
-                                       "institutions": len({row["kt_id"] for row in matches})})
+                counts = Counter(row["kt_id"] for row in matches)
+                mapping = {"tab": tab, "channel": channel, "rows": len(matches), "institutions": len(counts)}
+                if tab in EXTRA_FILES:
+                    example = min(counts, key=lambda kid: (-counts[kid], kid))
+                    mapping.update(example_kt_id=example, example_rows=counts[example])
+                original_three.append(mapping)
     if original_three:
         summary["original_three_mappings"] = original_three
 
