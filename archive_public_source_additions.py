@@ -1226,3 +1226,86 @@ def documented_award_details(group, approved, existing):
             transaction.update(program=title,recipient=recipient)
             transaction["field_source_urls"].update(dict.fromkeys(("program","recipient"),transaction["source_url"]))
             yield transaction
+
+
+def public_taleo_roles(group, approved, existing, public_url):
+    if not group:
+        return
+    from urllib.parse import parse_qs
+    if group["schema"] != "official-public-taleo-requisitions/v1":
+        raise ValueError("Job postings must come from the official public recruitment board")
+
+    def identity(url, leaf):
+        parsed = urlsplit(url or "")
+        if parsed.scheme != "https" or parsed.netloc != "phe.tbe.taleo.net" or parsed.path != f"/phe02/ats/careers/v2/{leaf}":
+            return None
+        query = parse_qs(parsed.query)
+        if query.get("org") != ["ARKASTAT2"] or len(query.get("cws",[])) != 1:
+            return None
+        return query
+
+    indexed = defaultdict(list)
+    for row in existing:
+        if query := identity(row.get("source_url"),"viewRequisition"):
+            if len(query.get("rid",[])) == 1:
+                indexed[(row["kt_id"],query["rid"][0])].append(row)
+    extra = {"employment_status","employment_category","posted_pay"}
+    seen = set()
+    for item in group["rows"]:
+        kid, rid = item["kt_id"], item["requisition_id"]
+        if kid not in approved:
+            continue
+        key = kid,rid
+        url = public_url(item["posting_url"])
+        posting = identity(url,"viewRequisition")
+        directory = item["directory_evidence"]
+        link = identity(evidence_url(directory),"searchResults")
+        values, refs = item["values"],item["field_evidence"]
+        if (key in seen or not posting or not link or posting.get("cws") != link.get("cws")
+                or posting.get("rid") != [rid] or directory["quote"] != url
+                or evidence_url(item["posting_title"]) != url
+                or any(evidence_url(ref) != url for ref in refs.values())):
+            raise ValueError("Posting must be the exact institution requisition from the public board")
+        seen.add(key)
+        if prior := indexed.get(key):
+            for row in prior:
+                for field in sorted(extra & values.keys()):
+                    if not row.get(field):
+                        row[field]=values[field]
+                        row.setdefault("field_source_urls",{})[field]=url
+            continue
+        expected = extra - {"posted_pay"} | {"location","application_deadline","org_name","job_content","job_requirement"}
+        if (posting["cws"] != ["47"] or not expected <= values.keys() <= expected | {"posted_pay"}
+                or date.fromisoformat(values["application_deadline"]).isoformat()!=values["application_deadline"]
+                or date.fromisoformat(item["observed_on"]).isoformat()!=item["observed_on"]
+                or not values["org_name"].endswith(item["unit"]) or not item["position"]
+                or any(not re.search(r"[\u4e00-\u9fff]",values[field]) for field in ("job_content","job_requirement"))):
+            raise ValueError("Student roles must retain their exact location, deadline, and source-bound summaries")
+        output={"kt_id":kid,"job_position":item["position"],"accessed_date":item["observed_on"],
+                "source_url":url,**values}
+        output["field_source_urls"]=dict.fromkeys(sorted(refs.keys() | {"org_name","job_position"}),url)
+        yield output
+
+
+def civic_workforce_partnerships(group, approved, existing, public_url):
+    if not group:
+        return
+    if group["schema"]!="official-civic-workforce-announcements/v1":
+        raise ValueError("Expected original civic education partnership announcements")
+    required={"kt_id","party_a","party_b","project_name","project_announced_day","cooperation_status","source_url"}
+    seen={(r["kt_id"],r.get("party_b"),r.get("source_url")) for r in existing}
+    for row in group["rows"]:
+        kid,values,refs=row["ktid"],row["values"],row["field_evidence"]
+        if kid not in approved:
+            continue
+        url=public_url(row["source_url"])
+        key=kid,values["party_b"],url
+        day=values["project_announced_day"]
+        if (row["tab"]!="T14" or kid!=values["kt_id"] or not required <= values.keys() <= required | {"time_period"}
+                or key in seen or not url or url!=values["source_url"]
+                or date.fromisoformat(day).isoformat()!=day
+                or not values.keys()-{"kt_id","source_url"} <= refs.keys()
+                or any(evidence_url(ref)!=url or ref["source_sha256"]!=row["source_sha256"] for ref in refs.values())):
+            raise ValueError("Civic workforce announcement must identify each distinct participating institution")
+        seen.add(key)
+        yield {**values,"field_source_urls":dict.fromkeys(sorted(values.keys()-{"kt_id","source_url"}),url)}

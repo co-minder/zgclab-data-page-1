@@ -1925,6 +1925,10 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
     append_public(published, cells, "T14", announced_education_partnerships(
         supplement.get("education_partnership_announcements"), approved_scope, published["T14"], public_url
     ))
+    from archive_public_source_additions import civic_workforce_partnerships
+    append_public(published, cells, "T14", civic_workforce_partnerships(
+        supplement.get("civic_workforce_partnerships"), approved_scope, published["T14"], public_url
+    ))
     append_public(published, cells, "T13", managed_funds(supplement.get("managed_funds", {}), approved_scope, published["T13"]))
     append_public(published, cells, "T12", issuer_subsidiaries(
         supplement.get("issuer_subsidiaries", {}), approved_scope, published["T12"]
@@ -1995,6 +1999,9 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         ("community_education_events", "主办方公开教育与社区活动目录", "T15", "rows"),
         ("issuer_earnings_calendar", "发行人官网财报电话会日历", "T15", "rows"),
         ("education_partnership_announcements", "官方学术与培训合作公告", "T14", "rows"),
+        ("civic_workforce_partnerships", "机构官网职业教育合作公告", "T14", "rows"),
+        ("civilian_main_events", "教育研讨会和投资者活动官方目录", "T15", "rows"),
+        ("public_taleo_roles", "校方招聘门户中的公开岗位与薪酬", "T08", "rows"),
         ("audited_endowment_notes", "经审计的捐赠基金附注", "T13", "rows"),
         ("public_communications", "机构官网发布入口", "T09", "additions"),
         ("official_funding_by_institution", "捐助方年报项目资助与财政部成交记录", "T11", "rows"),
@@ -2197,7 +2204,7 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
         rows = baseline_rows(baseline / filename, tab)
         shared = [row for row in rows if row["kt_id"] not in approved_scope]
         if tab == "T15":
-            from archive_host_calendar import community_education_events, education_scheduled_events, fill_community_event_details, fill_official_event_topics, issuer_earnings_events, official_academic_forum_series, official_education_event_pages
+            from archive_host_calendar import civilian_main_events, community_education_events, education_scheduled_events, fill_community_event_details, fill_official_event_topics, issuer_earnings_events, official_academic_forum_series, official_education_event_pages
             if agenda:
                 basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
                 fill_event_agendas(published[tab], agenda, digest(basis.encode()))
@@ -2218,6 +2225,9 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
                                          supplement.get("community_education_events"), approved_scope)
             append_public(published, cells, tab, issuer_earnings_events(
                 supplement.get("issuer_earnings_calendar"), approved_scope, published[tab], public_url
+            ))
+            append_public(published, cells, tab, civilian_main_events(
+                supplement.get("civilian_main_events"), approved_scope, published[tab], public_url
             ))
         if tab == "T09" and (communications := supplement.get("public_communications")):
             from archive_public_source_additions import institution_public_communications
@@ -2245,6 +2255,17 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
             append_public(published,cells,tab,institutional_academic_sites(
                 academic_sites, approved_scope, published[tab], digest(basis.encode()), public_url
             ))
+        if tab == "T08" and retained_recruitment:
+            basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
+            fill_retained_recruitment(published[tab], retained_recruitment, digest(basis.encode()))
+        if tab == "T08" and retained_job_content:
+            basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
+            fill_retained_recruitment(published[tab], retained_job_content, digest(basis.encode()), allowed_fields={"job_content"})
+        if tab == "T08" and (extra_jobs := supplement.get("public_taleo_roles")):
+            from archive_public_source_additions import public_taleo_roles
+            append_public(published,cells,tab,public_taleo_roles(
+                extra_jobs,approved_scope,published[tab],public_url
+            ))
         shown = Counter(row["kt_id"] for row in published[tab])
         for kid in sorted(approved_scope):
             cell = cells[f"{kid}/{tab}"]
@@ -2254,13 +2275,6 @@ def build(root, baseline, output, preview=False, rsi_progress=None, funding_proo
                     cell["status"] = "filled_with_open_fields"
             summary["institutions"].setdefault(kid, {})[tab] = panel(cell, shown[kid])
             visible_tabs[kid] += int(shown[kid] > 0)
-        if tab == "T08" and retained_recruitment:
-            basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
-            fill_retained_recruitment(published[tab], retained_recruitment, digest(basis.encode()))
-        if tab == "T08" and retained_job_content:
-            basis = f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n"
-            fill_retained_recruitment(published[tab], retained_job_content, digest(basis.encode()), allowed_fields={"job_content"})
-
         if tab == "T01" and (official_profiles or founding):
             from archive_official_dates import fill_founding_dates
             basis = digest(f"window.ZGCLAB_INST_{tab} = {literal(shared + published[tab])};\n".encode())

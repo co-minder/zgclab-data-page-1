@@ -298,3 +298,44 @@ def issuer_earnings_events(group, approved, existing, public_url):
             seen.add((kid, url))
             yield {"kt_id": kid, **values, "schedule_basis": "发行人官网历史活动日历",
                    "field_source_urls": {k: url for k in sorted(required | {"schedule_basis"})}}
+
+
+def civilian_main_events(group, approved, existing, public_url):
+    if not group:
+        return
+    from urllib.parse import urljoin
+    from archive_public_source_additions import evidence_url
+    if (group["schema"]!="official_civilian_main_event_projection/v1"
+            or not re.fullmatch(r"[a-f0-9]{64}",group["capture_sha256"])):
+        raise ValueError("Main event rows require an official public catalog")
+    required={"conference_name","conference_name_en","conference_type","start_date","source_url"}
+    optional={"location","organizers","organization_roles"}
+    seen={(r["kt_id"],r.get("source_url")) for r in existing}
+    for item in group["rows"]:
+        kid,values,refs,route,scope=(int(item["kt_id"]),item["values"],item["field_evidence"],
+                                    item["route_evidence"],item["source_fields"])
+        if kid not in approved:
+            continue
+        url=public_url(values["source_url"])
+        index=evidence_url(route["directory_edge"])
+        target=urljoin(index,route["directory_edge"]["source_literal"])
+        day=values["start_date"]
+        record_scope=scope["record_scope"]
+        if (item["tab"]!="T15" or not url or not public_url(index) or (kid,url) in seen
+                or not required <= values.keys() <= required | optional or refs.keys()!=values.keys()
+                or date.fromisoformat(day).isoformat()!=day or urlsplit(index).hostname!=urlsplit(url).hostname
+                or any(evidence_url(ref)!=url for ref in refs.values())):
+            raise ValueError("Whole event must match original official title, date and catalog")
+        if record_scope=="standalone_webinar":
+            if target!=url or evidence_url(route["directory_date"])!=index:
+                raise ValueError("Webinar date requires the matching directory entry")
+            label="官方教育活动目录所列日期"
+        elif record_scope=="main_event":
+            if evidence_url(route["event_landing_canonical"])!=target or evidence_url(route["webcast_format"])!=url:
+                raise ValueError("Main event announcement must match the catalog and original agenda")
+            label="主办方公布的活动日期"
+        else:
+            raise ValueError("A sub-session does not belong in whole events")
+        seen.add((kid,url))
+        yield {"kt_id":kid,**values,"schedule_basis":label,
+               "field_source_urls":dict.fromkeys(sorted(values.keys() | {"schedule_basis"}),url)}

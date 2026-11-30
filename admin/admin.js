@@ -959,6 +959,9 @@
   };
 
   var T08_PROGRAM_FIELDS = {
+    employment_status: f("employment_status", "用工及工时", "text", {width: 165}),
+    employment_category: f("employment_category", "聘用类别", "text", {width: 120}),
+    posted_pay: f("posted_pay", "公告所列薪酬", "text", {width: 145}),
     recruitment_program_type: f("recruitment_program_type", "招募资料类型", "text", { width: 190 })
   };
 
