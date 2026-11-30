@@ -365,6 +365,7 @@
   var listQuery = "";
   var listPage = 1;
   var activeModalClose = null;
+  var activeArchiveHelp = null;
   var wmTimer = null;
   var toastTimer = null;
   var idCounter = 0;
@@ -779,6 +780,7 @@
 
   /* ---------- 视图容器 ---------- */
   function mount(inner) {
+    closeArchiveFieldHelp();
     var view = document.getElementById("view");
     if (!view) return null;
     var app = document.createElement("div");
@@ -968,11 +970,23 @@
     if (!fieldHelp(def, key)) return label;
     return '<span class="zga-field-title">' + label +
       '<button type="button" class="zga-field-help" data-act="field-help" data-code="' + esc(def.code) +
-      '" data-help-key="' + esc(key) + '" aria-haspopup="dialog" aria-label="' + esc(field.label + " · 字段说明") +
+      '" data-help-key="' + esc(key) + '" aria-expanded="false" aria-label="' + esc(field.label + " · 字段说明") +
       '">?</button></span>';
   }
 
+  function closeArchiveFieldHelp() {
+    if (!activeArchiveHelp) return;
+    activeArchiveHelp.events.abort();
+    activeArchiveHelp.trigger.setAttribute("aria-expanded", "false");
+    activeArchiveHelp.trigger.removeAttribute("aria-controls");
+    activeArchiveHelp.box.remove();
+    activeArchiveHelp = null;
+  }
+
   function openArchiveFieldHelp(def, key, trigger) {
+    var sameTrigger = activeArchiveHelp && activeArchiveHelp.trigger === trigger;
+    closeArchiveFieldHelp();
+    if (sameTrigger) return;
     var help = def && fieldHelp(def, key);
     if (!help) return;
     var options = help.options || [];
@@ -987,17 +1001,46 @@
       options = Array.from(values).sort(function (a, b) { return a.localeCompare(b, "zh-CN"); });
     }
     var title = resolveField(def, key).label + " · 说明";
-    var dialog = document.createElement("dialog");
-    dialog.className = "zga-field-help-dialog";
-    dialog.setAttribute("aria-label", title);
-    dialog.innerHTML = '<header class="zga-help-heading"><h3>' + esc(title) +
-      '</h3><form method="dialog"><button type="submit" class="zga-icon-btn" aria-label="关闭字段说明" autofocus>×</button></form></header>' +
-      '<p>' + esc(help.summary) + '</p>' +
+    var box = document.createElement("div");
+    box.id = "zga-field-help-popover";
+    box.className = "zga-field-help-popover";
+    box.setAttribute("role", "region");
+    box.setAttribute("aria-label", title);
+    box.setAttribute("popover", "manual");
+    box.tabIndex = 0;
+    box.innerHTML = '<strong>' + esc(title) + '</strong><p>' + esc(help.summary) + '</p>' +
       (options.length ? '<ul>' + options.map(function (value) { return '<li>' + esc(value) + '</li>'; }).join("") + '</ul>' :
         help.tags ? '<p>暂无已录入标签。</p>' : '');
-    trigger.closest(".admin-app").appendChild(dialog);
-    dialog.addEventListener("close", function () { dialog.remove(); if (trigger.isConnected) trigger.focus(); });
-    dialog.showModal();
+    (trigger.closest("dialog") || trigger.closest(".admin-app")).appendChild(box);
+    var events = new AbortController();
+    activeArchiveHelp = {box: box, trigger: trigger, events: events};
+    trigger.setAttribute("aria-expanded", "true");
+    trigger.setAttribute("aria-controls", box.id);
+    if (typeof box.showPopover === "function") box.showPopover();
+
+    function position() {
+      var anchor = trigger.getBoundingClientRect();
+      if (!trigger.isConnected || anchor.bottom <= 0 || anchor.top >= window.innerHeight ||
+          anchor.right <= 0 || anchor.left >= window.innerWidth) {
+        closeArchiveFieldHelp();
+        return;
+      }
+      var above = anchor.top - 12;
+      var below = window.innerHeight - anchor.bottom - 12;
+      var openAbove = below < 160 && above > below;
+      box.style.maxHeight = Math.max(40, Math.min(228, openAbove ? above : below)) + "px";
+      box.style.left = Math.max(8, Math.min(anchor.left, window.innerWidth - box.offsetWidth - 8)) + "px";
+      box.style.top = (openAbove ? anchor.top - box.offsetHeight - 6 : anchor.bottom + 6) + "px";
+    }
+
+    position();
+    window.addEventListener("resize", position, {signal: events.signal});
+    document.addEventListener("scroll", function (event) {
+      if (!box.contains(event.target)) position();
+    }, {capture: true, passive: true, signal: events.signal});
+    document.addEventListener("pointerdown", function (event) {
+      if (!box.contains(event.target) && !trigger.contains(event.target)) closeArchiveFieldHelp();
+    }, {signal: events.signal});
   }
 
   function resolveField(def, key) {
@@ -2602,6 +2645,7 @@
   }
 
   function closeModal() {
+    closeArchiveFieldHelp();
     var host = document.querySelector(".admin-app #zga-modal-host");
     if (host) {
       host.hidden = true;
@@ -3073,7 +3117,12 @@
   }
 
   document.addEventListener("keydown", function (e) {
-    if (e.key === "Escape" && !document.querySelector(".zga-field-help-dialog[open]") && activeModalClose && document.querySelector(".admin-app #zga-modal-host:not([hidden])")) {
+    if (e.key === "Escape" && activeArchiveHelp) {
+      var trigger = activeArchiveHelp.trigger;
+      closeArchiveFieldHelp();
+      trigger.focus();
+      e.preventDefault();
+    } else if (e.key === "Escape" && activeModalClose && document.querySelector(".admin-app #zga-modal-host:not([hidden])")) {
       e.preventDefault();
       activeModalClose();
     }
